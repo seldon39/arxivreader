@@ -155,6 +155,11 @@ class Stored(unittest.TestCase):
         self.assertNotIn("aiTheme", again["nodes"][0])
 
 
+def last_line(reply):
+    """Dernière ligne de la réponse NDJSON de /api/related/themes (les lignes vides ne servent qu'à tenir la connexion)."""
+    return json.loads([line for line in reply.text.split("\n") if line.strip()][-1])
+
+
 class Route(unittest.TestCase):
     def setUp(self):
         self.saved = (db.DB_PATH, db.LIBRARY)
@@ -186,7 +191,8 @@ class Route(unittest.TestCase):
         with self.fake("```json\n" + answer() + "\n```", seen):
             reply = self.client.post("/api/related/themes", json={"arxivId": "0806.2370", "model": "sonnet", "language": "en"})
         self.assertEqual(reply.status_code, 200, reply.text)
-        body = reply.json()
+        self.assertEqual(reply.headers["content-type"], "application/x-ndjson")
+        body = last_line(reply)["graph"]
         self.assertEqual(seen["model"], "sonnet")
         self.assertIn("English", seen["system"])
         self.assertEqual(body["aiThemes"]["model"], "sonnet")
@@ -194,6 +200,17 @@ class Route(unittest.TestCase):
         self.assertEqual(body["nodes"][0]["aiTheme"], 0)
         again = related.annotate(related.kept("0806.2370"))           # gardé : retrouvé avec le graphe
         self.assertEqual(again["aiThemes"]["themes"][0]["count"], 3)
+
+    def test_slow_assistant_keeps_the_connection_alive(self):
+        # WebKit abandonne une requête restée environ une minute sans rien recevoir : des lignes vides en attendant
+        self.keep()
+        async def slow(system, prompt, model, *args, **kwargs):
+            await asyncio.sleep(0.3)
+            yield answer()
+        with mock.patch.object(ai, "stream_answer", slow), mock.patch.object(main, "THEMES_KEEPALIVE", 0.05):
+            reply = self.client.post("/api/related/themes", json={"arxivId": "0806.2370", "model": "sonnet", "language": "en"})
+        self.assertTrue(reply.text.startswith("\n\n"), repr(reply.text[:20]))
+        self.assertEqual(last_line(reply)["graph"]["aiThemes"]["model"], "sonnet")
 
     def test_errors(self):
         self.keep()
@@ -203,10 +220,10 @@ class Route(unittest.TestCase):
             yield ""
         with mock.patch.object(ai, "stream_answer", failing):
             reply = self.client.post("/api/related/themes", json=body)
-        self.assertEqual((reply.status_code, reply.json()["code"]), (400, "missing"))
+        self.assertEqual(last_line(reply)["code"], "missing")
         with self.fake("Je ne sais pas."):                              # réponse sans JSON
             reply = self.client.post("/api/related/themes", json=body)
-        self.assertEqual((reply.status_code, reply.json()["code"]), (400, "bad-answer"))
+        self.assertEqual(last_line(reply)["code"], "bad-answer")
         self.assertNotIn("aiThemes", related.annotate(related.kept("0806.2370")))  # rien n'est gardé
         self.assertEqual(self.client.post("/api/related/themes", json={**body, "model": "../x"}).status_code, 400)
         self.assertEqual(self.client.post("/api/related/themes", json={**body, "arxivId": "1001.0001"}).json()["code"], "no-graph")

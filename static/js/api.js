@@ -46,6 +46,18 @@ async function texJob(started) {
   }
 }
 
+// Thèmes par l'IA (plusieurs minutes parfois) : le serveur envoie une ligne vide toutes les 10 s pour que WebKit ne
+// renonce pas, puis une dernière ligne {graph} ou {error, code}
+async function relatedThemes(arxivId, model, language, signal) {
+  const response = await fetch("/api/related/themes", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ arxivId, model, language }), signal });
+  if (!response.ok) throw failure(response.status, await response.json().catch(() => ({})));
+  const last = (await response.text()).split("\n").filter((line) => line.trim()).pop();
+  const data = last ? JSON.parse(last) : { error: t("related.ai.error.bad-answer"), code: "bad-answer" };
+  if (!data.graph) throw failure(400, data);
+  return data.graph;
+}
+
 // PDF de l'ordinateur : le fichier tel quel (le seul envoi qui ne soit pas du JSON), son nom dans un en-tête
 // `check` : un PDF d'arXiv n'est pas importé, la réponse donne son identifiant ({paper: null, arxiv: {arxivId}})
 async function uploadPdf(file, { check = false } = {}) {
@@ -111,7 +123,7 @@ export const api = {
   relatedStatus: (id) => request("GET", `/api/related/status?id=${encodeURIComponent(id)}`),
   relatedCancel: (id) => request("POST", "/api/related/cancel", { id }),
   // thèmes choisis par l'assistant IA (une demande, parfois d'une minute) ; abandonnable par `signal`
-  relatedThemes: (arxivId, model, language, signal) => request("POST", "/api/related/themes", { arxivId, model, language }, {}, { signal }),
+  relatedThemes: (arxivId, model, language, signal) => relatedThemes(arxivId, model, language, signal),
   feed: (view, day) => request("GET", `/api/feed?view=${encodeURIComponent(view)}${day ? `&day=${day}` : ""}`),
   feedNewVersions: (force) => request("GET", `/api/feed/new-versions${force ? "?force=true" : ""}`),
   refreshFeed: (view) => request("POST", "/api/feed/refresh", { view }),

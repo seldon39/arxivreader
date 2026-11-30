@@ -61,7 +61,7 @@ English.
 | Library, folders, selection | `library.py`, `folders.py` | `library.js`, `selection.js` |
 | Feed, profile, relevance, alerts, citations | `feed.py`, `profile.py`, `relevance.py` (`same_person`, `follows`: namesakes of followed authors), `alerts.py`, `citations.py`, `journals.py`, `library.new_versions` (new versions of library papers) | `feed.js` (👎 → "not this person"; `loadNewVersions`, `newVersionCard`), `profile.js` (categories kept for an author) |
 | arXiv search | `search.py` | `search.js` |
-| Related papers (graph) | `related.py` | `related.js` |
+| Related papers (graph) | `related.py` (`NODES` 40 / `NODES_KEYED` 100 with an S2 key: `limit_for`, `_enough` rebuilds a kept graph too small for the key), `themes.py` (themes from the kept links, no request: Louvain, merge, weak papers to "Others"; names from title phrases), `aithemes.py` ("Themes by AI": one request, table `related_themes`, reused only for the same `built_at` and the same papers), route `/api/related/themes` | `related.js` (Colour / Themes switches in `localStorage`, legend, `askAi`) |
 | Links from one paper to another (a bibliography reference that is a paper in the library) | `crossrefs.py` (`links`, `statement`, `match`) | `reader.js` (`openCross`) |
 | Search in the page (⌘F, ⌘G) | — | `find.js` (Edit menu of the Mac app: `app:find` event) |
 | AI | `ai.py` (Claude, Agent SDK; scans: pages attached as images; books that are too long: beginning and a window around the question), `providers.py` (Codex, Gemini, local), `bookjob.py` (book: all chapters in parallel, then synthesis) | `ai.js` (tab as a conversation: sub-tabs Questions / Summary / Review according to the root of each exchange, `viewOf`; a question on a summary or a review has that document as its parent; thread memory: `ai.thread_history` (same thread as `viewOf`: the whole Questions thread, or the document and the questions asked about it; finished or stopped, with an answer; the answered exchange even if in error, marked "[answer interrupted by an error]") and `_history_block` (`<conversation_history>`, at most `limit / HISTORY_SHARE` characters: the document and the answered exchange always, then the most recent ones; tags neutralised; not for summary, review, transcription); reading positions `positions`, ↑ ↓ buttons in the margin of the thread; cross-references in answers `buildRefs` (also used for the reader's notes: `Annotator.refs`, `followRefs` in `annotations.js`): statements, equations,
@@ -83,7 +83,7 @@ cited paper, "Theorem 3.1 of [12]", "[12, Theorem 3.1]"; hover preview through `
 | Windows application | `windows/launcher.py` (windowless server, Edge fallback) | `windows/shell/` (C# window: `MainForm.cs`, `TabStrip.cs`, `Program.cs`), `windows/smoke.ps1`, `.github/workflows/windows.yml` |
 
 Database: `app/db.py` (`SCHEMA` as `CREATE TABLE IF NOT EXISTS`, columns added by `ALTER TABLE` after
-`PRAGMA table_info` in `init()`, one column at a time: `_add_columns`, so a start interrupted between two columns of a pair finishes it next time); modules that have their own tables: `related.py`, `zotero.py`, `journals.py`
+`PRAGMA table_info` in `init()`, one column at a time: `_add_columns`, so a start interrupted between two columns of a pair finishes it next time); modules that have their own tables: `related.py`, `aithemes.py`, `zotero.py`, `journals.py`
 (`_ensure`). The `papers` table also holds the archived versions of a paper (`archived_of` not null, section 9):
 any new query that lists papers filters `archived_of IS NULL`, as `db.list_all_papers`, `feed.list_items`,
 `profile.author_categories`, `related.annotate` and `search.annotate_status` do.
@@ -1085,7 +1085,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   and the page asks again; the arXiv API has a patient second attempt (`arxiv.patient_get`,
   `search._fetch`); the daily feed comes from RSS, the rest (followed authors, journals, citations) in the background; the graph of related papers is
   built in the background (`POST /api/related`, tracked by `GET /api/related/status`, stopped by `POST /api/related/cancel`:
-  checkpoints `related._step` and `related._wait` between two requests).
+  checkpoints `related._step` and `related._wait` between two requests); "Themes by AI" (`POST /api/related/themes`,
+  up to ten minutes) streams NDJSON: an empty line every `main.THEMES_KEEPALIVE` seconds, then `{graph}` or
+  `{error, code}`; the page leaving closes the stream, which cancels the request to the assistant.
 - One-click add (bookmark in the feed, in search, "Add", drop onto a folder): `library.quick_add` registers
   the paper immediately (`source = "pending"`, based on what the page knows about it) and imports it in the background;
   `library.ensure_ready` makes its opening wait (or redoes the import if it had failed). The background import keeps

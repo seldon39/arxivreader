@@ -13,7 +13,8 @@ par année). Étapes :
    racine(liens(A, A) · liens(B, B)) au moins égal à MERGE (les liens entre elles pèsent autant que ceux de chacune) ;
 4. un article mis de côté rejoint une grappe par ses liens (au moins deux liens minimaux vers elle) ou par la
    ressemblance de son titre avec les siens ; sinon il va dans « Autres » (le fond du graphe) ;
-5. moins de deux thèmes au final : ([], {}).
+5. au plus MAX_THEMES thèmes (les couleurs de la page) : les grappes plus petites vont dans « Autres » ;
+6. moins de deux thèmes au final : ([], {}).
 Les noms sont des groupes de mots contigus des titres (jusqu'à 4 mots), pas des mots épars."""
 
 import math
@@ -28,6 +29,7 @@ LINK_MIN = 6    # force de liens vers une grappe (deux liens minimaux de 3) qui 
 ATTACH = 0.15   # ressemblance des titres (cosinus) qui suffit à rattacher un article
 PHRASE = 4      # mots (hors « of ») au plus dans un groupe de mots d'un nom
 NAME_WORDS = 5  # mots au plus dans un nom (un ou deux groupes)
+MAX_THEMES = 6  # couleurs distinctes de la page (--theme-0…5) : les grappes plus petites vont dans « Autres »
 
 STOP = set("""a about above after again against all also am an and any are as at be because been before being below
 between both but by can could did do does doing down during each few for from further had has have having he her here
@@ -310,6 +312,9 @@ def themes(nodes, edges):
     for u in ids:
         clusters[part[u]].append(u)
     others = clusters.pop(-1, [])
+    for c in sorted(clusters, key=lambda c: (-len(clusters[c]), min(clusters[c])))[MAX_THEMES:]:
+        others += clusters.pop(c)
+    others.sort()
     if len(clusters) < 2:
         return [], {}  # un seul thème : rien à distinguer
     names = _names(clusters, titles)

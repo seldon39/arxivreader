@@ -209,20 +209,32 @@ d'arXiv : DOI, ORCID, classes MSC/ACM, licence. Une requête au plus toutes les 
 
 ## Papiers liés
 
-L'onglet « Papiers liés » (à la manière de Connected Papers) montre les 40 articles les plus proches d'un
-article, choisi par son lien arXiv, dans la bibliothèque (menu, ou bouton ⊙ de chaque carte), ou glissé dans le
+L'onglet « Papiers liés » (à la manière de Connected Papers) montre les articles les plus proches d'un
+article (100 avec une clé d'API Semantic Scholar, 40 sans ; un graphe gardé d'avant la clé est reconstruit à
+l'ouverture), choisi par son lien arXiv, dans la bibliothèque (menu, ou bouton ⊙ de chaque carte), ou glissé dans le
 cadre. Candidats : ses références, les articles qui le citent et ceux que ces voisins citent souvent (Semantic
 Scholar) ; proximité : références communes et articles qui les citent ensemble, rapportées à la taille des
 listes (un classique cité partout n'écrase pas un travail proche). Onglets : le graphe, les travaux antérieurs
 (les plus cités par les articles du graphe : souvent les travaux fondateurs) et les travaux dérivés (ceux qui
 citent le plus d'articles du graphe : synthèses, travaux récents) ; en choisir un fait ressortir les articles
 du graphe qui lui sont liés. Graphe : plus deux articles
-sont proches, plus ils sont rapprochés ; seuls les liens les plus forts de chaque article sont tracés, tous ceux de l'article choisi apparaissent ; taille selon les citations, couleur selon l'année (années dans la légende), pastille cochée pour ceux de la
-bibliothèque ; pincement du trackpad (ou ⌘ + molette, ou boutons − +) pour zoomer, glisser le fond pour se déplacer ; le graphe s'agrandit à toute la fenêtre (Échap pour revenir, touches + − 0). L'article choisi se lit, s'ajoute à la
+sont proches, plus ils sont rapprochés ; seuls les liens les plus forts de chaque article sont tracés, tous ceux de l'article choisi apparaissent ; taille selon les citations, couleur selon le thème ou l'année (choix « Couleur » au-dessus du graphe), pastille cochée pour ceux de la
+bibliothèque ; pincement du trackpad (ou ⌘ + molette, ou boutons − +) pour zoomer, glisser le fond pour se déplacer ; le graphe s'agrandit à toute la fenêtre (Échap pour revenir, touches + − 0). Aucun
+article n'est choisi à l'ouverture du graphe ; un clic dans le vide annule le choix. L'article choisi se lit, s'ajoute à la
 bibliothèque, se range dans un dossier (ou s'y glisse), ou devient le point de départ d'un nouveau graphe. Un
 graphe est gardé quinze jours (« Reconstruire » pour le refaire). La construction prend de quelques secondes à
 plusieurs minutes sans clé d'API Semantic Scholar (quota partagé) ; elle se fait en arrière-plan, son étape s'affiche, et
 « Annuler » l'arrête.
+
+**Thèmes** : les articles du graphe sont regroupés par domaine de recherche, d'après les seuls liens (aucune
+requête, aucune IA), et nommés par des groupes de mots de leurs titres. Un domaine homogène reste un seul thème (les
+couleurs reviennent alors aux années), et les références de fond peu liées au reste (manuels, articles d'un autre
+domaine) vont dans « Autres » plutôt que de former un thème. La légende (repliable) et la liste groupée montrent les
+thèmes ; un clic sur un thème fait ressortir ses articles. Les liens ne séparent pas des domaines que seul le sujet
+distingue (les métriques équilibrées parmi des articles sur le noyau de Bergman, par exemple) : avec un assistant IA
+connecté, « Thèmes par l'IA » lui demande une fois de choisir et de nommer les thèmes (titres, premiers auteurs,
+années et nombres de citations sont envoyés, rien d'autre), et le choix « Thèmes » passe des thèmes automatiques à
+ceux de l'IA, gardés avec le graphe (« Refaire » pour redemander).
 
 ## Dossiers
 
@@ -782,7 +794,7 @@ app/            serveur Python (FastAPI)
   texsource.py  lecture de la source TeX (options de classe, police, étiquettes de listes ; expansion avec l'origine de chaque ligne)
   feed.py       nouveautés arXiv (RSS, OAI-PMH), recommandations Semantic Scholar, repérage d'identifiants
   journals.py   revue où un article est paru (arXiv, Semantic Scholar)
-  search.py     recherche dans tout arXiv (onglet Recherche) ; related.py : papiers liés (graphe) ; zotero.py : synchronisation avec Zotero ; check.py : vérification des services extérieurs ; onboarding.py : assistant de premier lancement ; export.py : export des notes ; notesync.py : export signé et import des notes d'un ordinateur à l'autre
+  search.py     recherche dans tout arXiv (onglet Recherche) ; related.py : papiers liés (graphe), themes.py : leurs thèmes (grappes de liens), aithemes.py : thèmes par l'IA ; zotero.py : synchronisation avec Zotero ; check.py : vérification des services extérieurs ; onboarding.py : assistant de premier lancement ; export.py : export des notes ; notesync.py : export signé et import des notes d'un ordinateur à l'autre
   folders.py    dossiers de la bibliothèque ; fulltext.py : recherche dans le texte et les notes de la bibliothèque
   bibtex.py     BibTeX d'un article, construit hors ligne d'après ce qui est enregistré
   safety.py     version du schéma, contrôle d'intégrité au démarrage, copie quotidienne de la base (backups/)

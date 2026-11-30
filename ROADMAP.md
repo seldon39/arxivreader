@@ -70,6 +70,9 @@ finished work or steps not yet made into an issue.
   In the same release, the AI quotes the exact line and gives a test case in reviews, lists the results taken from the
   literature, can check the serious points of a review on demand and write a Sage / SymPy script to test a formula, and says
   what it read; the database is copied daily with an integrity check, and the feed cache is pruned after 60 days.
+- Themes in related-papers graphs (link clusters named from titles, a homogeneous field kept as one theme, background
+  references apart), "Themes by AI" when an assistant is connected, and 100 papers per graph with a Semantic Scholar
+  key (40 without): done in 1.16.0.
 - [#12](https://github.com/seldon39/arxivreader/issues/12) Cancelling a related-papers build should interrupt
   the request in flight.
 

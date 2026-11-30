@@ -443,10 +443,11 @@ def graph(arxiv_id, api_key=None, refresh=False):
     arrivée pendant ce temps pour le même article reprend celui qui vient d'être fait)."""
     _ensure()
     arxiv_id = normalize(arxiv_id)
+    smaller = None  # graphe gardé, mais trop petit pour la limite d'aujourd'hui : rendu si l'agrandir échoue
     if not refresh and (found := _cached(arxiv_id)):
         if _enough(found, api_key):
             return found
-        refresh = True  # trop petit pour la limite d'aujourd'hui (clé ajoutée) : reconstruit
+        refresh, smaller = True, found  # clé ajoutée depuis : reconstruit à 100
     asked = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
     if getattr(_current, "job", None) is None:
         if not _lock.acquire(timeout=90):
@@ -457,9 +458,16 @@ def graph(arxiv_id, api_key=None, refresh=False):
     try:
         if found := _cached(arxiv_id, since=None if not refresh else asked):
             return found  # construit par une autre demande pendant l'attente
-        data = build(arxiv_id, api_key)
+        try:
+            data = build(arxiv_id, api_key)
+        except (RelatedError, httpx.HTTPError):
+            if smaller:  # Semantic Scholar ou le réseau en panne : le graphe gardé plutôt qu'une erreur (réessayé ensuite)
+                return smaller
+            raise
         _step("compute")  # annulée entre-temps : rien n'est gardé
         if data.get("degraded") or not data["nodes"]:
+            if smaller:
+                return smaller
             return {**data, "builtAt": None}  # incomplet (arXiv injoignable) ou vide (article trop récent) : pas gardé
         with db.connect() as connection:
             connection.execute("INSERT INTO related_graphs (arxiv_id, data, built_at) VALUES (?, ?, datetime('now')) "

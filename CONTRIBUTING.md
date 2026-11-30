@@ -47,7 +47,10 @@ These are not negotiable; a change that weakens one of them will not be merged.
   also receive another arXiv version of the same paper, the source of a TeX file's previous compilation or the paper's
   annotations, always in their own tagged blocks whose text has its tags neutralised (`ai._neutral`; a new block tag
   goes into `ai.PREVIOUS_TAGS`). The assistant only proposes annotations (to add, adapt or delete): the page applies
-  them after the reader's choice, with Undo (`applyProposals` in `static/js/ai.js`).
+  them after the reader's choice, with Undo (`applyProposals` in `static/js/ai.js`). "Themes by AI" on a
+  related-papers graph (`app/aithemes.py`) is the one request that does not concern a paper: it receives only titles, first
+  authors, years and citation counts under short keys (`p01`…), and its answer is used only as JSON (keys looked up in the
+  graph, names shown as text), so a title written to steer it can at worst give odd themes.
 - **No telemetry, no accounts.** The only network calls are the services listed in `MAINTENANCE.md` §6 (arXiv,
   Semantic Scholar, zbMATH's citation matcher, Zotero, GitHub releases, the AI provider the user chose). Links to
   outside sites (DOI, MathSciNet, zbMATH) open in the browser, only when clicked; the server asks zbMATH about a
@@ -127,6 +130,12 @@ Since 1.14, `tests/test_texexport.py` covers the annotated `.tex` copy (placemen
 notes, the LaTeX of notes, references turned into `\eqref` / `\ref` / `\cite`, the zip) and `tests/test_synctex.py`
 the reader of `.synctex.gz` files. `tests/test_mathjax.py` runs the shipped MathJax with the options of `math.js` in Node (styles the TeX of
 titles, abstracts and answers may produce).
+
+Since 1.16, `tests/test_themes.py` covers the themes of related papers (homogeneous field kept as one theme, weakly
+linked papers set aside, names, determinism whatever `PYTHONHASHSEED`), `tests/test_aithemes.py` the themes by AI
+(tolerant reading of the answer, cache tied to the graph, cancellation, time limit, graph rebuilt meanwhile) and
+`tests/test_related.py` the 40 / 100 paper limit. The algorithm was tuned on graphs labelled by hand; change its
+constants (`themes.py`, top of the file) only after checking on several real graphs, homogeneous and mixed.
 
 There are no automated interface tests yet ([#9](https://github.com/seldon39/arxivreader/issues/9)): check
 interface changes by hand in WebKit (Safari or the Mac app), in light and dark mode, below 900 px and on wide

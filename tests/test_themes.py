@@ -56,6 +56,20 @@ class Themes(unittest.TestCase):
                 edges.append([a, b, 5, 1])
         self.assertEqual(themes.themes(nodes, edges), ([], {}))
 
+    def test_at_most_six_themes(self):
+        """Huit domaines bien séparés (100 articles avec une clé) : six couleurs seulement, les plus petits dans « Autres »."""
+        nodes, edges = [], []
+        words = ["Toeplitz", "Anderson", "Coulomb", "Hall", "Calabi", "Szego", "Markov", "Hawking"]
+        for i, word in enumerate(words):
+            n, e = family(chr(97 + i), word + " problem number {}", size=10 - i // 2 if i < 6 else 4)
+            nodes, edges = nodes + n, edges + e
+        found, rank = themes.themes(nodes, edges)
+        self.assertEqual(len([t for t in found if not t["others"]]), themes.MAX_THEMES)
+        self.assertTrue(found[-1]["others"])
+        self.assertEqual(found[-1]["count"], 8)
+        self.assertEqual(rank["g0"], rank["h0"])
+        self.assertEqual(rank["g0"], len(found) - 1)
+
     def test_background_references_go_to_others(self):
         """Articles sans lien (manuels, références d'un autre domaine) : « Autres », pas un faux thème."""
         nodes, edges = graph()

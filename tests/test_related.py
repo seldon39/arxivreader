@@ -7,6 +7,7 @@ import time
 import unittest
 from unittest import mock
 
+import httpx
 from fastapi.testclient import TestClient
 
 from app import db, main, related
@@ -269,6 +270,18 @@ class SideLists(unittest.TestCase):
                 build.reset_mock()
                 related.graph("0806.2370", None)
                 build.assert_not_called()
+
+    def test_kept_graph_shown_when_growing_it_fails(self):
+        """Clé ajoutée, mais Semantic Scholar en panne (ou résultat incomplet) : le graphe gardé de 40 plutôt qu'une erreur."""
+        small = {"nodes": [{"id": str(i)} for i in range(40)], "limit": 40, "builtAt": "x"}
+        with mock.patch.object(related, "_cached", side_effect=lambda arxiv_id, since=None: None if since else small):
+            with mock.patch.object(related, "build", side_effect=httpx.ConnectError("down")):
+                self.assertIs(related.graph("0806.2370", "key"), small)
+            with mock.patch.object(related, "build", return_value={"nodes": [{"id": "1"}], "degraded": True}):
+                self.assertIs(related.graph("0806.2370", "key"), small)
+            with mock.patch.object(related, "build", side_effect=httpx.ConnectError("down")):  # « Reconstruire » : l'erreur
+                with self.assertRaises(httpx.HTTPError):
+                    related.graph("0806.2370", "key", refresh=True)
 
     def test_all_links_kept_strongest_drawn(self):
         # tous les liens sont rendus ; chaque article en a au moins quatre dessinés d'emblée (ses plus forts), pas tous

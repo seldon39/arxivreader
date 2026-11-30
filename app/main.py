@@ -1396,8 +1396,10 @@ def _valid_model(model):
 @app.post("/api/related/themes")
 async def related_themes(request: Request, body: RelatedThemes):
     """Thèmes du graphe choisis et nommés par l'assistant IA, à la demande de la page (une seule requête à l'assistant,
-    qui peut durer une minute : rien n'est bloqué pendant ce temps, et une page qui renonce l'abandonne). Rend le
-    graphe, avec « aiThemes »."""
+    qui peut durer plusieurs minutes : rien n'est bloqué pendant ce temps, et une page qui renonce l'abandonne).
+    Réponse en NDJSON : une ligne vide toutes les THEMES_KEEPALIVE secondes (WebKit abandonne une requête restée
+    environ une minute sans rien recevoir, MAINTENANCE §9), puis une ligne {"graph"} (avec « aiThemes ») ou
+    {"error", "code"}. Les refus immédiats (assistant inconnu, graphe absent) restent des réponses JSON ordinaires."""
     if not _valid_model(body.model):
         return JSONResponse({"error": "Unknown assistant"}, status_code=400)
     arxiv_id = related.normalize(body.arxivId[:100])
@@ -1406,14 +1408,34 @@ async def related_themes(request: Request, body: RelatedThemes):
         return JSONResponse({"error": "No kept graph", "code": "no-graph"}, status_code=404)
     graph = await run_in_threadpool(related.annotate, graph)  # thèmes automatiques : indice donné à l'assistant
     language = body.language if body.language in aithemes.LANGUAGES else db.get_settings().get("language", "fr")
-    try:
-        done = await aithemes.generate(arxiv_id, graph, body.model, language, request.is_disconnected,
-                                       current=lambda: run_in_threadpool(lambda: (related.kept(arxiv_id) or {}).get("builtAt")))
-    except ai.AIError as error:
-        return JSONResponse({"error": str(error), "code": error.code}, status_code=400)
-    if done is None:
-        return JSONResponse({"error": "Cancelled", "code": "cancelled"}, status_code=499)
-    return await run_in_threadpool(related.annotate, graph)
+    current = lambda: run_in_threadpool(lambda: (related.kept(arxiv_id) or {}).get("builtAt"))  # noqa: E731
+
+    async def lines():
+        # page partie (bouton « Annuler », onglet fermé) : Starlette annule ce générateur, et `finally` arrête la demande
+        work = asyncio.ensure_future(aithemes.generate(arxiv_id, graph, body.model, language, current=current))
+        try:
+            while not (await asyncio.wait({work}, timeout=THEMES_KEEPALIVE))[0]:
+                yield "\n"
+            try:
+                done = work.result()
+            except ai.AIError as error:
+                yield json.dumps({"error": str(error), "code": error.code}) + "\n"
+                return
+            except Exception as error:  # noqa: BLE001
+                log.exception("ai themes")
+                yield json.dumps({"error": str(error) or type(error).__name__, "code": "other"}) + "\n"
+                return
+            if done is None:
+                yield json.dumps({"error": "Cancelled", "code": "cancelled"}) + "\n"
+                return
+            yield json.dumps({"graph": await run_in_threadpool(related.annotate, graph)}) + "\n"
+        finally:
+            work.cancel()
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
+
+
+THEMES_KEEPALIVE = 10  # secondes entre deux lignes vides de /api/related/themes
 
 
 class RelatedCancel(BaseModel):

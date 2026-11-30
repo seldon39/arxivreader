@@ -372,7 +372,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
         if (t(key) !== key) toast(t(key), { error: true, duration: 8000 }); else toastError(error);
       } finally {
         if (state.aiBusy?.controller === controller) state.aiBusy = null;
-        if (mounted) refreshAi();
+        if (mounted) refreshAiBar(); // celle du graphe affiché : il a pu être redessiné pendant la demande
       }
     }
     refreshAiBar = refreshAi;

@@ -200,17 +200,28 @@ API does not support them: DOI, ORCID, MSC/ACM classes, license. At most one req
 
 ## Related papers
 
-The "Related papers" tab (in the spirit of Connected Papers) shows the 40 papers closest to a paper, chosen by
+The "Related papers" tab (in the spirit of Connected Papers) shows the papers closest to a paper (100 with a
+Semantic Scholar API key, 40 without; a graph kept from before the key is rebuilt when opened), chosen by
 its arXiv link, from the library (menu, or the ⊙ button of each card), or dropped in the frame. Candidates: its
 references, the papers citing it and those these neighbours often cite (Semantic Scholar); closeness: shared
 references and papers citing them together, relative to the size of the lists (a classic cited everywhere does
 not crowd out a close work). Tabs: the graph, prior works (those most cited by the papers in the graph: often
 the seminal works) and derivative works (those citing the most papers in the graph: surveys, recent work);
 choosing one highlights the papers in the graph linked to it. Graph: the closer two papers, the nearer they are drawn; only each paper's strongest links are drawn, all those of the chosen paper appear; size by
-citations, colour by year (the legend gives the years), a check-mark badge for those in the library; pinch (or ⌘ + scroll, or the − + buttons) to zoom, drag the background to move; the graph can be enlarged to the whole window (Esc to return, keys + − 0). The
+citations, colour by theme or by year ("Colour" switch above the graph), a check-mark badge for those in the library; pinch (or ⌘ + scroll, or the − + buttons) to zoom, drag the background to move; the graph can be enlarged to the whole window (Esc to return, keys + − 0). No
+paper is chosen when the graph opens; a click on the empty background clears the choice. The
 chosen paper can be read, added to the library, filed in a folder (or dragged onto one), or become the start of a
 new graph. A graph is kept fifteen days ("Rebuild" to redo it). Building takes from a few seconds to several
 minutes without a Semantic Scholar API key (shared quota); it runs in the background, shows its current step, and "Cancel" stops it.
+
+**Themes**: the papers of the graph are grouped by research area, from the links alone (no request, no AI) and named
+by phrases of their titles. A homogeneous field stays one theme (then colours go back to years), and background
+references weakly linked to the rest (textbooks, papers from another field) go to "Others" rather than forming a
+theme. The legend (foldable) and the grouped list show the themes; a click on a theme highlights its papers. Links
+cannot tell apart areas that only the subject separates (balanced metrics among Bergman-kernel papers, for example):
+with an AI assistant connected, "Themes by AI" asks it once to choose and name the themes (titles, first authors,
+years and citation counts are sent, nothing else), and the "Themes" switch goes from the automatic ones to the AI's,
+kept with the graph ("Redo" to ask again).
 
 ## Folders
 
@@ -743,7 +754,7 @@ app/            Python server (FastAPI)
   texsource.py  reading the TeX source (class options, font, list labels; expansion with the origin of each line)
   feed.py       new arXiv papers (RSS, OAI-PMH), Semantic Scholar recommendations, identifier detection
   journals.py   journal where a paper appeared (arXiv, Semantic Scholar)
-  search.py     search across arXiv (Search tab); related.py: related papers (graph); zotero.py: Zotero synchronisation; check.py: check of the external services; onboarding.py: getting-started assistant; export.py: notes export; notesync.py: signed notes export and import between computers
+  search.py     search across arXiv (Search tab); related.py: related papers (graph), themes.py: their themes (link clusters), aithemes.py: themes by AI; zotero.py: Zotero synchronisation; check.py: check of the external services; onboarding.py: getting-started assistant; export.py: notes export; notesync.py: signed notes export and import between computers
   folders.py    library folders; fulltext.py: search in the text and notes of the library
   bibtex.py     BibTeX of a paper, built offline from what is stored
   safety.py     schema version, integrity check at launch, daily copy of the database (backups/)
