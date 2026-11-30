@@ -26,7 +26,7 @@ import unicodedata
 
 import httpx
 
-from . import db, s2
+from . import db, s2, themes
 from .arxiv import fetch_metadata, fetch_titles, with_retry
 from .feed import tex_text
 
@@ -502,7 +502,12 @@ def cancel(arxiv_id):
 
 
 def annotate(data):
-    """Articles déjà dans la bibliothèque (ou seulement lus) : marqués, avec leur identifiant."""
+    """Articles déjà dans la bibliothèque (ou seulement lus) : marqués, avec leur identifiant ; thèmes du graphe
+    (calculés à chaque fois depuis les liens gardés : quelques millisecondes, valables aussi pour les graphes gardés
+    avant leur arrivée)."""
+    data["themes"], rank = themes.themes(data.get("nodes", []), data.get("edges", []))
+    for node in data.get("nodes", []):
+        node["theme"] = rank.get(node["id"])
     with db.connect() as connection:
         papers = connection.execute("SELECT id, arxiv_id, in_library FROM papers WHERE archived_of IS NULL").fetchall()
     library = {r["arxiv_id"]: r["id"] for r in papers if r["in_library"]}

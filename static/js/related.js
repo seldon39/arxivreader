@@ -11,7 +11,12 @@ import { typesetTex } from "./math.js";
 
 // dernier graphe et choix, gardés le temps de la session (retour depuis le lecteur : tout est là)
 // `pending` : construction en cours (gardée si l'on quitte la page : le graphe s'affichera au retour)
-const state = { query: "", graph: null, selected: null, tab: "graph", pending: null, expanded: false };
+const state = { query: "", graph: null, selected: null, tab: "graph", pending: null, expanded: false, color: savedColor(), theme: null };
+// couleur des articles : par thème (grappes calculées par le serveur) ou par année ; le choix est retenu
+function savedColor() { try { return localStorage.getItem("related.color") === "year" ? "year" : "theme"; } catch { return "theme"; } }
+function saveColor(color) { try { localStorage.setItem("related.color", color); } catch { /* stockage indisponible */ } }
+const themeName = (th) => (th.others ? t("related.theme.others") : th.name || t("related.theme.around", { who: th.around }));
+const themeColor = (graph, i) => (graph.themes[i].others ? "var(--theme-other)" : `var(--theme-${i})`);
 const TABS = { graph: "nodes", prior: "prior", derivative: "derivative" }; // onglet → liste du graphe
 const SVG = "http://www.w3.org/2000/svg";
 const W = 800;
@@ -65,6 +70,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
       if (state.pending !== pending) return;
       state.pending = null;
       state.graph = graph;
+      state.theme = null;
       state.selected = graph.nodes[0]?.id || null;
     }, (error) => {
       if (state.pending !== pending) return;
@@ -180,13 +186,25 @@ export async function renderRelated(root, arxivFromRoute = null) {
       highlight();
       if (fromGraph) list.querySelector(`.related-item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
     };
+    // thème choisi (légende ou en-tête de la liste) : les autres s'effacent, la liste montre son groupe
+    const chooseTheme = (i) => {
+      state.theme = state.theme === i ? null : i;
+      draw();
+      if (state.theme != null) root.querySelector(`.related-theme-head[data-theme="${state.theme}"]`)?.scrollIntoView({ block: "nearest" });
+    };
     function drawList() {
       const shown = graph[TABS[state.tab]] || [];
       if (!shown.length) {
         list.replaceChildren(h("p", { class: "muted small related-empty" }, t(`related.emptyTab.${state.tab}`)));
         return;
       }
-      list.replaceChildren(...shown.map((n) => {
+      const themed = state.tab === "graph" && state.color === "theme" && graph.themes?.length;
+      const order = themed ? graph.themes.flatMap((th, i) => shown.filter((n) => n.theme === i)) : shown;
+      list.replaceChildren(...order.flatMap((n, k) => {
+        const head = themed && (k === 0 || order[k - 1].theme !== n.theme) ? [h("button", { type: "button", class: `related-theme-head${state.theme === n.theme ? " on" : ""}`,
+          "data-theme": n.theme, "aria-pressed": String(state.theme === n.theme), onclick: () => chooseTheme(n.theme) },
+          h("i", { style: `background: ${themeColor(graph, n.theme)}` }), h("span", {}, themeName(graph.themes[n.theme])), h("span", { class: "muted small" }, String(graph.themes[n.theme].count)))] : [];
+        return [...head, ((n) => {
         // titre : un lien (pour le glisser sur un dossier) qui choisit l'article ; sans arXiv, l'élément se choisit au clavier
         const title = n.arxivId ? h("a", { class: "related-item-title", href: `https://arxiv.org/abs/${n.arxivId}`,
           onclick: (e) => { e.preventDefault(); e.stopPropagation(); select(n.id); } }, withMath(tidyTitle(n.title)))
@@ -197,6 +215,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
             n.libraryId ? h("span", { class: "related-in-library" }, ` · ${t("related.inLibrary")}`) : ""));
         // glissé (par son titre) sur un dossier de la bibliothèque, comme les cartes du feed
         return draggablePaper(item, { arxivId: n.arxivId, paperId: n.libraryId, title: n.title });
+      })(n)];
       }));
       marks();
       typesetTex([list]);
@@ -207,6 +226,8 @@ export async function renderRelated(root, arxivFromRoute = null) {
         h("h3", {}, withMath(tidyTitle(n.title))),
         h("p", { class: "muted small" }, [n.authors.join(", "), n.year, tn("related.citations", n.citations),
           n.links ? relation(n) : t("related.closeness", { shared: n.coupling, cocited: n.cocited })].filter(Boolean).join(" · ")),
+        graph.themes?.length && n.theme != null ? h("p", { class: "small related-theme-line" }, h("i", { style: `background: ${themeColor(graph, n.theme)}` }),
+          t("related.theme.line", { name: themeName(graph.themes[n.theme]) })) : "",
         h("div", { class: "related-actions" }, ...actions(n, () => { drawList(); drawDetail(); highlight(); })));
       if (!mounted) return;
       typesetTex([detail]);
@@ -251,7 +272,17 @@ export async function renderRelated(root, arxivFromRoute = null) {
     detachKeys = () => document.removeEventListener("keydown", keys);
     graphBox.append(h("div", { class: "related-graph-tools" },
       tool("zoomOut", t("related.zoomOut"), () => zoomBy(0.8)), tool("zoomIn", t("related.zoomIn"), () => zoomBy(1.25)),
-      tool("fit", t("related.fit"), () => fit()), expand), h("div", { class: "related-legend" },
+      tool("fit", t("related.fit"), () => fit()), expand),
+      graph.themes?.length ? h("div", { class: "segmented related-color", role: "radiogroup", "aria-label": t("related.color") },
+        h("span", { class: "muted small" }, t("related.color")),
+        ...["theme", "year"].map((key) => h("label", {}, h("input", { type: "radio", name: "related-color", value: key,
+          checked: state.color === key, onchange: () => { state.color = key; state.theme = null; saveColor(key); draw(); } }), t(`related.color.${key}`)))) : "",
+      state.color === "theme" && graph.themes?.length ? h("div", { class: "related-legend related-themes" },
+        ...graph.themes.map((th, i) => h("button", { type: "button", class: `related-theme${state.theme === i ? " on" : ""}`, "aria-pressed": String(state.theme === i),
+          title: th.central ? t("related.theme.central", { title: plainTitle(byId.get(th.central)?.title || "") }) : "", onclick: () => chooseTheme(i) },
+          h("i", { style: `background: ${themeColor(graph, i)}` }), themeName(th), h("span", { class: "muted" }, ` ${th.count}`))),
+        h("span", { class: "related-legend-extra" }, h("i", { class: "legend-library" }), t("related.inLibrary"))) :
+      h("div", { class: "related-legend" },
       // couleur selon l'année : barre du plus ancien au plus récent du graphe (comme shade, dans renderGraph)
       ...(() => {
         const years = graph.nodes.map((n) => n.year).filter(Boolean);
@@ -395,6 +426,14 @@ function layout(graph, H) {
       const push = Math.min(5, 3000 / d2) * cool;
       p.x += dx / d * push; p.y += dy / d * push; q.x -= dx / d * push; q.y -= dy / d * push;
     }
+    if (state.color === "theme" && graph.themes?.length) { // même thème : un peu rapprochés (grappes lisibles)
+      for (let i = 1; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+        const p = nodes[i], q = nodes[j];
+        if (p.theme == null || p.theme !== q.theme) continue;
+        const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, pull = Math.max(0, d - 90) * 0.004 * cool;
+        p.x += dx / d * pull; p.y += dy / d * pull; q.x -= dx / d * pull; q.y -= dy / d * pull;
+      }
+    }
     for (const l of links) {
       if (!l.drawn) continue;
       const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, d = Math.hypot(dx, dy) || 1;
@@ -434,19 +473,22 @@ function drawGraph(graph, selected, select, H) {
   const years = graph.nodes.map((n) => n.year).filter(Boolean);
   const y0 = years.length ? Math.min(...years) : 2000, y1 = years.length ? Math.max(...years) : 2000;
   const shade = (n) => `color-mix(in srgb, var(--accent) ${Math.round(38 + 56 * (((n.year || y0) - y0) / Math.max(1, y1 - y0)))}%, var(--surface))`;
+  const byTheme = state.color === "theme" && graph.themes?.length;
+  const fillOf = (n) => (n.origin ? "var(--accent)" : byTheme && n.theme != null ? themeColor(graph, n.theme) : shade(n));
+  const dim = (n) => byTheme && state.theme != null && !n.origin && n.theme !== state.theme;
   const radius = (n) => (n.origin ? 14 : 5 + Math.min(28, Math.sqrt(n.citations || 0) * 0.58));
   // liens entre articles (ceux de l'article de départ ne sont pas dessinés : la distance les montre) ; les moins
   // forts n'apparaissent que pour l'article choisi
   const edgeLayer = el("g", {}, view);
   const lines = links.filter((l) => !l.a.origin).map((l) => ({ ...l, line: el("line", { x1: l.a.x, y1: l.a.y, x2: l.b.x, y2: l.b.y,
-    class: `related-edge${l.drawn ? "" : " extra"}`, "stroke-width": Math.min(2.4, 0.4 + l.s / 12), "vector-effect": "non-scaling-stroke" }, edgeLayer) }));
+    class: `related-edge${l.drawn ? "" : " extra"}${dim(l.a) || dim(l.b) ? " theme-dim" : ""}`, "stroke-width": Math.min(2.4, 0.4 + l.s / 12), "vector-effect": "non-scaling-stroke" }, edgeLayer) }));
   const groups = new Map();
   const labels = [];
   for (const n of nodes) {
-    const g = el("g", { class: `related-node${n.origin ? " origin" : ""}${n.libraryId ? " in-library" : ""}`, tabindex: n.origin ? -1 : 0,
+    const g = el("g", { class: `related-node${n.origin ? " origin" : ""}${n.libraryId ? " in-library" : ""}${dim(n) ? " theme-dim" : ""}`, tabindex: n.origin ? -1 : 0,
       ...(n.origin ? {} : { role: "button", "aria-label": `${plainTitle(n.title)}, ${n.year || "?"}` }) }, view);
     // couleur en style : WebKit (l'application) n'accepte pas var() dans l'attribut fill
-    el("circle", { cx: n.x, cy: n.y, r: radius(n), style: `fill: ${n.origin ? "var(--accent)" : shade(n)}`, "vector-effect": "non-scaling-stroke" }, g);
+    el("circle", { cx: n.x, cy: n.y, r: radius(n), style: `fill: ${fillOf(n)}`, "vector-effect": "non-scaling-stroke" }, g);
     if (!n.origin) { // pastille cochée en haut à droite : discrète, sans se confondre avec le contour de l'article choisi
       const r = radius(n), bx = n.x + r * 0.75, by = n.y - r * 0.75, br = Math.max(3.6, r * 0.42);
       const badge = el("g", { class: "library-badge" }, g);
