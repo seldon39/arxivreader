@@ -607,6 +607,7 @@ function layout(graph, H, corner = null) {
 // pour que le nuage reste lisible dans le même cadre
 const REFERENCE_COUNT = 40;
 const TOP = 64; // bande du haut laissée aux boutons du graphe
+const PINCH = 0.008; // rapidité du zoom au pincement du trackpad
 function radiusOf(n, count) {
   if (n.origin) return 14;
   return (5 + Math.min(28, Math.sqrt(n.citations || 0) * 0.58)) * Math.max(0.75, Math.min(1, Math.sqrt(REFERENCE_COUNT / Math.max(1, count))));
@@ -772,7 +773,9 @@ function drawGraph(graph, selected, select, H, corner = null) {
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
       const p = toView(event.clientX, event.clientY);
-      zoomAt(p.x, p.y, Math.exp(-event.deltaY * 0.0015));
+      // pincement (ctrlKey : petits écarts, ~150–200 pour un pincement complet, soit ×4 environ) ; ⌘ + défilement : écarts
+      // de défilement, bien plus grands
+      zoomAt(p.x, p.y, Math.exp(-event.deltaY * (event.ctrlKey && !event.metaKey ? PINCH : 0.0015)));
     } else if (svg.closest(".expanded")) {
       event.preventDefault();
       panX -= event.deltaX * unit(); panY -= event.deltaY * unit();
