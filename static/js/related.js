@@ -173,6 +173,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
   let collapse = () => {}; // graphe agrandi : réduit quand on quitte la page
   let detachKeys = () => {};
   let refreshAiBar = () => {}; // barre « thèmes par l'IA » du graphe affiché
+  let refitTop = () => {}; // graphe replacé si les barres du haut changent de hauteur
   let refreshMarks = null; // graphe affiché : marques « dans la bibliothèque » remises à jour sans tout redessiner
 
   // ---- Résultat : en-tête, liste (onglets) et graphe, article choisi dessous ----
@@ -328,7 +329,8 @@ export async function renderRelated(root, arxivFromRoute = null) {
     // Thèmes choisis par l'assistant IA : bouton (seulement si un assistant est prêt ; cliquer vaut consentement, rien n'est
     // envoyé avant), attente annulable, puis choix « Automatiques | IA » et « Refaire »
     const aiBar = h("div", { class: "related-ai" });
-    const refreshAi = () => {
+    const refreshAi = () => { fillAi(); refitTop(); };
+    const fillAi = () => {
       if (!aiBar.isConnected) return; // graphe redessiné depuis
       const name = assistantName(settings);
       if (state.aiBusy) {
@@ -401,20 +403,33 @@ export async function renderRelated(root, arxivFromRoute = null) {
     drawDetail();
     // à côté de la liste, le graphe descend jusqu'au panneau de l'article choisi ; redessiné si la fenêtre change
     // assez de taille pour que cette hauteur change nettement
-    let height = 0;
+    let height = 0, band = 0;
+    // barre de l'IA changée (bouton apparu, attente, choix) : si les barres du haut ont changé de hauteur, redessiné
+    refitTop = () => {
+      if (!svg || !graphBox.isConnected) return;
+      if (Math.abs((legendCorner()?.band || 0) - band) > 8) mountGraph(true);
+    };
     // coin de la légende (en bas à gauche), en unités du graphe : les articles n'y sont pas placés
+    // band : hauteur des barres du haut (couleur, thèmes, zoom), qui passent sur deux lignes dans un cadre étroit
     const legendCorner = () => {
       const legend = graphBox.querySelector(".related-legend"), box = graphBox.getBoundingClientRect();
-      if (!legend || !box.width) return null;
-      const rect = legend.getBoundingClientRect(), unit = W / box.width;
-      return { right: (rect.right - box.left) * unit + 4, top: (box.bottom - rect.top) * unit + 4 }; // top : hauteur depuis le bas
+      if (!box.width) return null;
+      const unit = W / box.width;
+      const bottom = [...graphBox.querySelectorAll(".related-top, .related-graph-tools")].map((e) => e.getBoundingClientRect())
+        .filter((r) => r.height && r.top - box.top < 40).reduce((most, r) => Math.max(most, r.bottom), box.top);
+      const band = (bottom - box.top) * unit + 10;
+      if (!legend) return { band };
+      const rect = legend.getBoundingClientRect();
+      return { right: (rect.right - box.left) * unit + 4, top: (box.bottom - rect.top) * unit + 4, band }; // top : hauteur depuis le bas
     };
     const mountGraph = (force = false) => {
       const wanted = graphHeight(grid, graphBox, detail);
       if (svg && !force && Math.abs(wanted - height) < 24) return;
       height = wanted;
       const old = svg;
-      ({ svg, highlight, zoomBy, fit } = drawGraph(graph, chosen, select, height, legendCorner()));
+      const corner = legendCorner();
+      band = corner?.band || 0;
+      ({ svg, highlight, zoomBy, fit } = drawGraph(graph, chosen, select, height, corner));
       old?.remove();
       graphBox.prepend(svg);
     };
@@ -577,11 +592,12 @@ function layout(graph, H, corner = null) {
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   // recadré : le nuage, plutôt rond, est un peu étiré pour occuper le cadre, plus large que haut ; en haut, la place
   // des boutons (couleur, thèmes, zoom), qui ne cachent ainsi aucun article
-  const fx = (W - 110) / Math.max(1, x1 - x0), fy = (H - TOP - 48) / Math.max(1, y1 - y0);
+  const top = Math.max(TOP, corner?.band || 0);
+  const fx = (W - 110) / Math.max(1, x1 - x0), fy = (H - top - 48) / Math.max(1, y1 - y0);
   const kx = Math.min(fx, 1.5 * fy), ky = Math.min(fy, 1.5 * fx);
   for (const n of nodes) {
     n.x = 55 + (n.x - x0) * kx + (W - 110 - (x1 - x0) * kx) / 2;
-    n.y = TOP + (n.y - y0) * ky + (H - TOP - 48 - (y1 - y0) * ky) / 2;
+    n.y = top + (n.y - y0) * ky + (H - top - 48 - (y1 - y0) * ky) / 2;
   }
   separate(nodes, (n) => radiusOf(n, graph.nodes.length), H, corner);
   return { nodes, links };
@@ -615,9 +631,9 @@ function separate(nodes, radius, H, corner = null) {
     for (const n of nodes) { // dans le cadre (de la place dessous pour le nom)
       const r = radius(n);
       n.x = Math.min(W - r - 10, Math.max(r + 10, n.x));
-      n.y = Math.min(H - r - 26, Math.max(r + TOP - 22, n.y));
+      n.y = Math.min(H - r - 26, Math.max(r + Math.max(TOP - 22, corner?.band || 0), n.y));
       // pas sous la légende (coin bas gauche) : poussé au plus court, au-dessus ou à droite (nom compris)
-      if (corner && n.x - r < corner.right && n.y + r + 16 > H - corner.top) {
+      if (corner?.right && n.x - r < corner.right && n.y + r + 16 > H - corner.top) {
         const up = n.y + r + 16 - (H - corner.top), right = corner.right - (n.x - r);
         if (up <= right) n.y -= up; else n.x += right;
         touching = true;
