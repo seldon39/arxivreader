@@ -332,14 +332,14 @@ export async function renderRelated(root, arxivFromRoute = null) {
       if (!aiBar.isConnected) return; // graphe redessiné depuis
       const name = assistantName(settings);
       if (state.aiBusy) {
-        const stop = h("button", { class: "button small-button", type: "button" }, t("related.cancel"));
+        const stop = h("button", { class: "related-ai-button", type: "button" }, t("related.cancel"));
         stop.addEventListener("click", () => state.aiBusy?.controller.abort());
         aiBar.replaceChildren(h("span", { class: "busy small" }, h("span", { class: "spinner" }), t("related.ai.busy", { ai: name })), stop);
         return;
       }
       // assistant prêt : « Thèmes par l'IA » ou « Refaire » ; sinon, des thèmes déjà faits restent au choix
       const ready = state.ai?.ready && state.ai.model === currentModel(settings);
-      const ask = (label, hint, secondary) => h("button", { class: secondary ? "link-button small" : "button small-button", type: "button", title: hint, onclick: askAi }, label);
+      const ask = (label, hint) => h("button", { class: "related-ai-button", type: "button", title: hint, onclick: askAi }, label);
       const hint = t("related.ai.hint", { ai: name, n: graph.nodes.length });
       if (!graph.aiThemes) { aiBar.replaceChildren(...(ready ? [ask(t("related.ai.ask"), hint)] : [])); return; }
       aiBar.replaceChildren(
@@ -348,7 +348,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
           h("span", { class: "muted small" }, t("related.ai.source")),
           ...["auto", "ai"].map((key) => h("label", {}, h("input", { type: "radio", name: "related-source", value: key, checked: state.source === key,
             onchange: () => { state.source = key; state.theme = null; saveSource(key); draw(); } }), t(`related.ai.source.${key}`)))),
-        ...(ready ? [ask(t("related.ai.redo"), hint, true)] : []));
+        ...(ready ? [ask(t("related.ai.redo"), hint)] : []));
     };
     async function askAi() {
       if (state.aiBusy || state.graph !== graph) return;
