@@ -100,7 +100,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
       state.pending = null;
       state.graph = graph;
       state.theme = null;
-      state.selected = graph.nodes[0]?.id || null;
+      state.selected = null; // à l'ouverture, aucun article choisi (comme le graphe des dépendances)
     }, (error) => {
       if (state.pending !== pending) return;
       state.pending = null;
@@ -201,13 +201,13 @@ export async function renderRelated(root, arxivFromRoute = null) {
     const detail = h("div", { class: "related-detail", "aria-live": "polite" });
     // article choisi : du graphe, ou d'une des listes (antérieurs, dérivés) ; ceux qui lui sont liés ressortent
     const byId = new Map([...graph.nodes, ...(graph.prior || []), ...(graph.derivative || [])].map((x) => [x.id, x]));
-    const chosen = () => byId.get(state.selected) || graph.nodes[0];
+    const chosen = () => byId.get(state.selected) || null; // aucun : rien n'est mis en avant
     const marks = () => {
       const n = chosen();
       for (const item of list.querySelectorAll(".related-item")) {
         const id = item.dataset.id;
-        item.classList.toggle("on", id === n.id);
-        item.classList.toggle("linked", Boolean(byId.get(id)?.links?.includes(n.id) || n.links?.includes(id)));
+        item.classList.toggle("on", id === n?.id);
+        item.classList.toggle("linked", Boolean(n && (byId.get(id)?.links?.includes(n.id) || n.links?.includes(id))));
       }
     };
     const select = (id, fromGraph = false) => {
@@ -215,7 +215,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
       marks();
       drawDetail();
       highlight();
-      if (fromGraph) list.querySelector(`.related-item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+      if (fromGraph && id) list.querySelector(`.related-item[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" });
     };
     // thème choisi (légende ou en-tête de la liste) : les autres s'effacent, la liste montre son groupe
     const chooseTheme = (i) => {
@@ -253,6 +253,10 @@ export async function renderRelated(root, arxivFromRoute = null) {
     }
     function drawDetail() {
       const n = chosen();
+      if (!n) { // rien de choisi : une invitation, sans panneau vide
+        detail.replaceChildren(h("p", { class: "muted small related-pick" }, t("related.pick")));
+        return;
+      }
       detail.replaceChildren(
         h("h3", {}, withMath(tidyTitle(n.title))),
         h("p", { class: "muted small" }, [n.authors.join(", "), n.year, tn("related.citations", n.citations),
@@ -672,7 +676,7 @@ function drawGraph(graph, selected, select, H, corner = null) {
   // choisi (ou, pour un travail antérieur ou dérivé, les articles du graphe qui lui sont liés), et « dans la
   // bibliothèque » (un article ajouté depuis le panneau prend aussitôt son cercle)
   const highlight = () => {
-    const chosen = selected();
+    const chosen = selected() || {}; // rien de choisi : aucun article ni lien mis en avant
     svg.classList.toggle("focus-links", Boolean(chosen.links)); // les autres articles s'effacent
     // liens de l'article choisi : tous, par-dessus les autres ; ses voisins ressortent
     const neighbours = new Set();
@@ -771,7 +775,11 @@ function drawGraph(graph, selected, select, H, corner = null) {
     panY = drag.panY + (event.clientY - drag.y) * unit();
     apply();
   });
-  svg.addEventListener("pointerup", () => { drag = null; });
+  // clic dans le vide (le fond, pas un déplacement) : plus d'article choisi, comme dans le graphe des dépendances
+  svg.addEventListener("pointerup", (event) => {
+    if (drag && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4 && !event.target.closest(".related-node")) select(null);
+    drag = null;
+  });
   svg.addEventListener("pointercancel", () => { drag = null; });
   svg.addEventListener("lostpointercapture", () => { drag = null; });
   svg.addEventListener("dblclick", (event) => { if (!event.target.closest(".related-node")) fit(); });
