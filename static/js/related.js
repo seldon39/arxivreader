@@ -174,6 +174,10 @@ export async function renderRelated(root, arxivFromRoute = null) {
   let detachKeys = () => {};
   let refreshAiBar = () => {}; // barre « thèmes par l'IA » du graphe affiché
   let refitTop = () => {}; // graphe replacé si les barres du haut changent de hauteur
+  let refitHeight = () => {}; // graphe du moment, à la hauteur de la fenêtre
+  let refitting = 0;
+  const onWindowResize = () => { cancelAnimationFrame(refitting); refitting = requestAnimationFrame(() => refitHeight()); };
+  addEventListener("resize", onWindowResize);
   let refreshMarks = null; // graphe affiché : marques « dans la bibliothèque » remises à jour sans tout redessiner
 
   // ---- Résultat : en-tête, liste (onglets) et graphe, article choisi dessous ----
@@ -423,7 +427,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
       return { right: (rect.right - box.left) * unit + 4, top: (box.bottom - rect.top) * unit + 4, band }; // top : hauteur depuis le bas
     };
     const mountGraph = (force = false) => {
-      const wanted = graphHeight(grid, graphBox, detail);
+      const wanted = graphHeight(grid, graphBox);
       if (svg && !force && Math.abs(wanted - height) < 24) return;
       height = wanted;
       const old = svg;
@@ -441,6 +445,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
       cancelAnimationFrame(resizing);
       resizing = requestAnimationFrame(mountGraph);
     }).observe(grid);
+    refitHeight = () => { if (!state.expanded && grid.isConnected) mountGraph(); }; // fenêtre plus haute ou plus basse : écart d'au moins 24
     refreshMarks = () => { drawList(); drawDetail(); highlight(); };
     refreshAi();
     typesetTex([head]);
@@ -516,7 +521,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
     }
   }
   loadAssistant().then(() => { if (mounted) refreshAiBar(); });
-  return () => { mounted = false; collapse(); state.aiBusy?.controller.abort(); state.aiBusy = null; };
+  return () => { mounted = false; removeEventListener("resize", onWindowResize); collapse(); state.aiBusy?.controller.abort(); state.aiBusy = null; };
 }
 
 // lien avec l'article (graphe) ou avec le graphe (travaux antérieurs et dérivés)
@@ -527,10 +532,14 @@ const lastName = (name) => String(name || "").trim().split(/\s+/).at(-1) || "";
 
 // Hauteur du graphe (unités du dessin, largeur W) : à côté de la liste, la place entre le haut de la liste et le
 // panneau de l'article choisi ; en colonne unique (fenêtre étroite), la hauteur par défaut
-function graphHeight(grid, box, detail) {
+// Hauteur du graphe (unités du dessin) : ce que la fenêtre laisse sous la barre du haut, une fois réservée la place du
+// panneau de l'article choisi (DETAIL_ROOM, sa hauteur ordinaire : elle change d'un article à l'autre et ne doit pas
+// redessiner le graphe). La liste, à gauche, s'étire ensuite sur toute la colonne (CSS) : elle ne compte pas ici.
+const DETAIL_ROOM = 190;
+function graphHeight(grid, box) {
   if (getComputedStyle(grid).gridTemplateColumns.split(" ").length < 2 || !box.clientWidth) return H;
-  const side = grid.querySelector(".related-side").getBoundingClientRect().height;
-  const room = side - detail.getBoundingClientRect().height - parseFloat(getComputedStyle(grid).rowGap || 0) - 2; // bordures du cadre
+  const bar = document.querySelector(".topbar")?.getBoundingClientRect().height || 0;
+  const room = innerHeight - bar - 12 - DETAIL_ROOM - 12 - 16 - 2; // marges, écart avant le panneau, bordures du cadre
   return Math.round(Math.min(1.1 * W, Math.max(H, W * room / box.clientWidth)));
 }
 
@@ -634,8 +643,9 @@ function separate(nodes, radius, H, corner = null) {
       n.x = Math.min(W - r - 10, Math.max(r + 10, n.x));
       n.y = Math.min(H - r - 26, Math.max(r + Math.max(TOP - 22, corner?.band || 0), n.y));
       // pas sous la légende (coin bas gauche) : poussé au plus court, au-dessus ou à droite (nom compris)
-      if (corner?.right && n.x - r < corner.right && n.y + r + 16 > H - corner.top) {
-        const up = n.y + r + 16 - (H - corner.top), right = corner.right - (n.x - r);
+      const left = n.x - Math.max(r, 32); // le nom, centré sous le disque, dépasse à gauche d'un petit disque
+      if (corner?.right && left < corner.right && n.y + r + 16 > H - corner.top) {
+        const up = n.y + r + 16 - (H - corner.top), right = corner.right - left;
         if (up <= right) n.y -= up; else n.x += right;
         touching = true;
       }
