@@ -1,0 +1,69 @@
+app/aithemes.py
+  s_a838f9eccd6db6::t_82662b3f43928d 1-11,13-14,16-20,23-70,77-117,121-129,131-133,138,141-142,145,147-151,153-213,220-222,245-246
+  s_a838f9eccd6db6::t_53ca17f846c9ac 240-241
+  s_a838f9eccd6db6::t_c2e670de45e675 143,152
+  s_a838f9eccd6db6::t_081b5ca4d921a7 71-72,74-76,130,146
+  s_a838f9eccd6db6::t_ecdee9e735ffd1 12,15,21-22,73,118-120,134-137,139-140,144,214-219,223-239,242-244
+app/related.py
+  s_a838f9eccd6db6::t_f4834f619c9dd0 537-538
+  s_a838f9eccd6db6::t_c2d3598fe00cd2 7
+  s_a838f9eccd6db6::t_cf903a55a80ac0 421-428,447-449,479
+  s_a838f9eccd6db6::t_96b903d25abbdc 6,30,36-37,40-41,206-210,216,218,235,359,365-366,380,402,406,429-434,539-545
+static/css/app.css
+  s_a838f9eccd6db6::t_17687e6dbe68f1 1828-1834,1836-1844
+tests/test_related.py
+  s_a838f9eccd6db6::t_29ecf2879b1f9e 254-262,265-272
+  s_a838f9eccd6db6::t_7b9fadad2ff2a0 59,89,109-113,116-121,243-252
+  s_a838f9eccd6db6::t_f248f68fe679e9 263-264
+  s_a838f9eccd6db6::t_6bb5b45b8913b0 114-115
+  s_a838f9eccd6db6::t_ef32cf912d6c8a 253
+app/version.py
+  s_a838f9eccd6db6::t_c396a0b4394c85 3
+tests/test_aithemes.py
+  s_a838f9eccd6db6::t_7e640cf7051947 223-273
+  s_a838f9eccd6db6::t_081b5ca4d921a7 27-28,36,40-41,110-111,186
+  s_a838f9eccd6db6::t_53ca17f846c9ac 47-49,51-61,68-71,74
+  s_a838f9eccd6db6::t_de0fafb0bb5d11 1-26,29-35,37-39,42-46,50,62-67,72-73,75-109,112-185,187-222,274-275
+static/js/related.js
+  s_a838f9eccd6db6::t_00337974c0646d 7-9,16-20,23-35,38,46-47
+  s_a838f9eccd6db6::t_67b2965262a52a 183,232-233,235-237,260-261,378,381-382
+  s_a838f9eccd6db6::t_ab8d6d81e18abd 574-576,580,589,598,614
+  s_a838f9eccd6db6::t_48d2af753a2f76 36-37,39-45,336-337,340,347,360-361,592
+  s_a838f9eccd6db6::t_887bd65cc05bf6 88,328,518-531,550,553,586-588,590-591,593-595,597,599-613,621-624,639-643,663
+  s_a838f9eccd6db6::t_089682de35eb47 175,304-317,319-327,329-335,338-339,341-346,348-359,362-374,426,499-500
+  s_a838f9eccd6db6::t_a2c8077c219e60 318,401-408,410,413,533,582,596,615-620,626-627
+  s_a838f9eccd6db6::t_7a3ac366fe10e2 625
+static/js/i18n.js
+  s_a838f9eccd6db6::t_74657b850576a8 499-500,502-505,1580-1581,1583-1586
+  s_a838f9eccd6db6::t_48d2af753a2f76 501,1582
+static/js/api.js
+  s_a838f9eccd6db6::t_ce543a191b70b2 21-22,25,113-114
+app/main.py
+  s_a838f9eccd6db6::t_bb7139afc579ea 31,1385-1409,1412-1418
+  s_a838f9eccd6db6::t_ecdee9e735ffd1 1410-1411
+app/themes.py
+  s_a838f9eccd6db6::t_93ded9cb26f3bc 1-17,23-28,42-49,131-153,156-157,160-177,179-189,193-197
+  s_a838f9eccd6db6::t_fc5ff0d89fd68d 210-215,217,219,272
+  s_a838f9eccd6db6::t_8215b9a4879f7a 29-30,227-233,237-250,253,255-257,259,262-269,274,276-277
+  s_a838f9eccd6db6::t_7cdf31974271ea 199-209,216,218,220-226,270-271,279-280,295-298,308
+tests/test_themes.py
+  s_a838f9eccd6db6::t_d1ce4ccaf55316 72
+  s_a838f9eccd6db6::t_d5c3b9ce6c3b94 1,4-7,9,14-19,23-25,48-71,73-100
+  s_a838f9eccd6db6::t_fc37cfaa568e09 101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "9be24a4b521521bb715f3aa67f8fa4371323bae8",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
