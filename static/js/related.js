@@ -236,11 +236,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
       }
       const themed = state.tab === "graph" && state.color === "theme" && graph.shown.length;
       const order = themed ? graph.shown.flatMap((th, i) => shown.filter((n) => n.shown === i)) : shown;
-      list.replaceChildren(...order.flatMap((n, k) => {
-        const head = themed && (k === 0 || order[k - 1].shown !== n.shown) ? [h("button", { type: "button", class: `related-theme-head${state.theme === n.shown ? " on" : ""}`,
-          "data-theme": n.shown, "aria-pressed": String(state.theme === n.shown), onclick: () => chooseTheme(n.shown) },
-          h("i", { style: `background: ${themeColor(graph, n.shown)}` }), h("span", {}, themeName(graph.shown[n.shown])), h("span", { class: "muted small" }, String(graph.shown[n.shown].count)))] : [];
-        return [...head, ((n) => {
+      const card = (n) => {
         // titre : un lien (pour le glisser sur un dossier) qui choisit l'article ; sans arXiv, l'élément se choisit au clavier
         const title = n.arxivId ? h("a", { class: "related-item-title", href: `https://arxiv.org/abs/${n.arxivId}`,
           onclick: (e) => { e.preventDefault(); e.stopPropagation(); select(n.id); } }, withMath(tidyTitle(n.title)))
@@ -251,8 +247,19 @@ export async function renderRelated(root, arxivFromRoute = null) {
             n.libraryId ? h("span", { class: "related-in-library" }, ` · ${t("related.inLibrary")}`) : ""));
         // glissé (par son titre) sur un dossier de la bibliothèque, comme les cartes du feed
         return draggablePaper(item, { arxivId: n.arxivId, paperId: n.libraryId, title: n.title });
-      })(n)];
-      }));
+      };
+      if (!themed) {
+        list.replaceChildren(...order.map(card));
+      } else {
+        // un bloc par thème : son titre reste en haut tant que le bloc défile, puis part avec lui (sans bloc, les titres
+        // collés s'empilaient et un titre long dépassait sous le suivant, plus court)
+        list.replaceChildren(...graph.shown.map((th, i) => [th, i, order.filter((n) => n.shown === i)]).filter(([, , papers]) => papers.length)
+          .map(([th, i, papers]) => h("div", { class: "related-theme-group" },
+            h("button", { type: "button", class: `related-theme-head${state.theme === i ? " on" : ""}`, "data-theme": i,
+              "aria-pressed": String(state.theme === i), onclick: () => chooseTheme(i) },
+              h("i", { style: `background: ${themeColor(graph, i)}` }), h("span", {}, themeName(th)), h("span", { class: "muted small" }, String(th.count))),
+            ...papers.map(card))));
+      }
       marks();
       typesetTex([list]);
     }

@@ -1869,6 +1869,7 @@ body.related-expanded { overflow: hidden; }
 .related-graph .theme-dim { opacity: .16; }
 .related-theme-head { display: flex; width: 100%; align-items: center; gap: 6px; padding: 9px 12px 6px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
   position: sticky; top: 0; z-index: 1; background: var(--surface); color: var(--muted); font: 600 12px var(--font-ui); text-align: left; cursor: pointer; }
+.related-theme-group .related-item { scroll-margin-top: 48px; } /* choisi dans le graphe : pas caché sous le titre du thème */
 .related-theme-head:hover, .related-theme-head.on { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: var(--text); }
 .related-theme-head i, .related-theme-line i { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; margin-right: 2px; }
 .related-theme-head .muted { margin-left: auto; font-weight: 400; }
