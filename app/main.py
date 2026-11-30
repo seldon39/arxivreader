@@ -28,7 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import (ai, alerts, annotations, bibtex, bookjob, check, notesync, safety, citations, crossrefs, db, export, feed, feedprune, folders, fulltext, journals, latexml, library, localpdf, onboarding, profile, providers, related, texfile,
+from . import (ai, aithemes, alerts, annotations, bibtex, bookjob, check, notesync, safety, citations, crossrefs, db, export, feed, feedprune, folders, fulltext, journals, latexml, library, localpdf, onboarding, profile, providers, related, texfile,
                relevance, search, texexport, updates, zotero)
 from .arxiv import ArxivError, fetch_metadata, paper_key, parse_arxiv_id, strip_subject_class
 from .config import HOST, PORT, STATIC, TOKEN, TOKEN_FILE
@@ -1380,6 +1380,40 @@ async def related_papers(body: RelatedRequest):
 @app.get("/api/related/status")
 async def related_status(id: str):
     return await run_in_threadpool(_related_view, related.status(id[:100]))
+
+
+class RelatedThemes(BaseModel):
+    arxivId: str
+    model: str
+    language: str = "fr"  # langue des noms de thèmes (fr, en)
+
+
+def _valid_model(model):
+    """Modèle demandé par la page : un nom de modèle Claude, codex, gemini ou local:<nom> (comme ceux que l'enregistrent les échanges)."""
+    return providers.valid_model_name(model) or (isinstance(model, str) and model.startswith("local:") and 6 < len(model) <= 200)
+
+
+@app.post("/api/related/themes")
+async def related_themes(request: Request, body: RelatedThemes):
+    """Thèmes du graphe choisis et nommés par l'assistant IA, à la demande de la page (une seule requête à l'assistant,
+    qui peut durer une minute : rien n'est bloqué pendant ce temps, et une page qui renonce l'abandonne). Rend le
+    graphe, avec « aiThemes »."""
+    if not _valid_model(body.model):
+        return JSONResponse({"error": "Unknown assistant"}, status_code=400)
+    arxiv_id = related.normalize(body.arxivId[:100])
+    graph = await run_in_threadpool(related.kept, arxiv_id)
+    if graph is None:
+        return JSONResponse({"error": "No kept graph", "code": "no-graph"}, status_code=404)
+    graph = await run_in_threadpool(related.annotate, graph)  # thèmes automatiques : indice donné à l'assistant
+    language = body.language if body.language in aithemes.LANGUAGES else db.get_settings().get("language", "fr")
+    try:
+        done = await aithemes.generate(arxiv_id, graph, body.model, language, request.is_disconnected,
+                                       current=lambda: run_in_threadpool(lambda: (related.kept(arxiv_id) or {}).get("builtAt")))
+    except ai.AIError as error:
+        return JSONResponse({"error": str(error), "code": error.code}, status_code=400)
+    if done is None:
+        return JSONResponse({"error": "Cancelled", "code": "cancelled"}, status_code=499)
+    return await run_in_threadpool(related.annotate, graph)
 
 
 class RelatedCancel(BaseModel):

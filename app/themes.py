@@ -1,20 +1,33 @@
-"""Thèmes des papiers liés : les articles du graphe regroupés en quelques grappes, d'après les liens déjà gardés
-(aucune requête en plus), et nommés par les mots de leurs titres qui les distinguent des autres grappes.
+"""Thèmes des papiers liés : les articles du graphe regroupés par domaine de recherche, d'après les liens déjà gardés
+(aucune requête en plus), et nommés par des groupes de mots de leurs titres. Sans réseau ni IA, déterministe (le
+même graphe donne toujours les mêmes thèmes, quel que soit PYTHONHASHSEED) ; quelques millisecondes pour 100 articles.
 
-Grappes : maximisation de la modularité (méthode de Louvain), résolution choisie pour viser environ un thème pour
-8 articles (3 à 6) ; une grappe de moins de 3 articles rejoint sa voisine la plus liée ; une de plus de 15 est
-redécoupée si le total reste de 6 au plus ; un article sans grappe rejoint celle dont les titres ressemblent le
-plus aux siens (sinon « Autres »). Tout est déterministe : le même graphe donne toujours les mêmes thèmes.
-Quelques millisecondes pour 40 articles."""
+Le nombre de thèmes vient de la structure du graphe, pas d'une cible : un champ homogène (tous les articles sur les
+noyaux de Bergman, par exemple) reste UN thème, et `themes` rend alors ([], {}) (la page retombe sur les couleurs
+par année). Étapes :
+1. les articles presque sans lien (force totale d'au plus 10 % de la médiane : références de fond, manuels, articles
+   d'un autre domaine cités par le seul article d'origine) sont mis de côté ;
+2. Louvain (modularité, résolution 1) sur les autres donne des grappes ; celles de moins de 3 articles sont mises de
+   côté aussi ;
+3. des grappes sont fusionnées tant que deux d'entre elles se ressemblent trop : R(A, B) = liens(A, B) /
+   racine(liens(A, A) · liens(B, B)) au moins égal à MERGE (les liens entre elles pèsent autant que ceux de chacune) ;
+4. un article mis de côté rejoint une grappe par ses liens (au moins deux liens minimaux vers elle) ou par la
+   ressemblance de son titre avec les siens ; sinon il va dans « Autres » (le fond du graphe) ;
+5. moins de deux thèmes au final : ([], {}).
+Les noms sont des groupes de mots contigus des titres (jusqu'à 4 mots), pas des mots épars."""
 
 import math
 import re
 from collections import Counter, defaultdict
 
-MIN_SIZE, MAX_SIZE, MAX_THEMES = 3, 15, 6
-GAMMAS = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0, 2.4, 2.9, 3.5]
-SPLIT_GAMMAS = [1.0, 1.3, 1.6, 2.0, 2.5, 3.0, 4.0]
-ATTACH = 0.12  # ressemblance des titres (cosinus) en deçà de laquelle un article isolé reste dans « Autres »
+MIN_SIZE = 3    # une grappe de moins de 3 articles n'est pas un thème
+GAMMA = 1.0     # résolution de Louvain : la modularité usuelle, sans cible de nombre de thèmes
+MERGE = 0.8     # R(A, B) à partir duquel deux grappes ne font qu'un thème
+WEAK = 0.1      # un article dont la force totale est au plus WEAK × la médiane est « presque sans lien »
+LINK_MIN = 6    # force de liens vers une grappe (deux liens minimaux de 3) qui suffit à y rattacher un article
+ATTACH = 0.15   # ressemblance des titres (cosinus) qui suffit à rattacher un article
+PHRASE = 4      # mots (hors « of ») au plus dans un groupe de mots d'un nom
+NAME_WORDS = 5  # mots au plus dans un nom (un ou deux groupes)
 
 STOP = set("""a about above after again against all also am an and any are as at be because been before being below
 between both but by can could did do does doing down during each few for from further had has have having he her here
@@ -26,6 +39,14 @@ introduction case general generalized two one toward towards""".split())
 KEEP_SHORT = {"gl", "cr", "pde", "spin", "lie"}
 GENERIC = """manifold kernel complex model space operator problem function equation method property analysis structure
 formula estimate bound application applications class type form large small number"""
+# Un groupe de mots d'un nom ne finit pas sur un adjectif (« Maryland model, sharp », « Quantum Hall, integer »).
+# Fins de mots qui marquent presque toujours un adjectif, avec leurs exceptions (noms) ; adjectifs sans ces fins.
+ADJ_ENDINGS = ("al", "ic", "ive", "ous", "ary", "ian", "ible", "able", "ful", "less", "ed")
+NOUNS = set("""integral potential interval metric logic topic fractal signal journal material hamiltonian lagrangian
+laplacian field model need speed seed bed""".split())
+ADJECTIVES = set("""random quantum integer sharp free large small new exact optimal local global discrete continuous finite
+infinite stable linear nonlinear smooth strong weak high low simple multiple double compact open closed positive
+negative real complex generic formal rigid classical semiclassical asymptotic sharp""".split())
 
 
 def stem(word):
@@ -107,71 +128,65 @@ def louvain(ids, weights, gamma):
     return {x: i for i, u in enumerate(nodes) for x in members[u]}
 
 
-def _merge_small(ids, weights, part):
-    """Grappes de moins de MIN_SIZE articles : rattachées à la voisine (assez grande) la plus liée, sinon -1."""
-    part = dict(part)
-    while True:
-        size = Counter(part.values())
-        small = sorted((c for c in size if c != -1 and size[c] < MIN_SIZE), key=lambda c: (size[c], c))
-        if not small:
-            return part
-        c = small[0]
-        link = defaultdict(float)
-        for (a, b), w in weights.items():
-            if part[a] == c and part[b] != c:
-                link[part[b]] += w
-            elif part[b] == c and part[a] != c:
-                link[part[a]] += w
-        options = [(w, -size[o], -o) for o, w in link.items() if o != -1 and size[o] >= MIN_SIZE]
-        target = -max(options)[2] if options else -1
-        for u in ids:
-            if part[u] == c:
-                part[u] = target
+def _merge(cores, weights):
+    """Fusionne les grappes (dict {nom: ensemble d'articles}) tant que R(A, B) >= MERGE ; plus forte ressemblance d'abord."""
+    owner = {u: c for c, m in cores.items() for u in m}
+    inner, cross = Counter(), Counter()
+    for (a, b), w in weights.items():
+        if a in owner and b in owner:
+            if owner[a] == owner[b]:
+                inner[owner[a]] += w
+            else:
+                cross[tuple(sorted((owner[a], owner[b])))] += w
+    while cross:
+        score, c, d = max((w / math.sqrt(max(inner[c], 1) * max(inner[d], 1)), -c, -d) for (c, d), w in cross.items())
+        if score < MERGE:
+            break
+        c, d = -c, -d  # (c < d, grâce au signe : à score égal, la plus petite paire d'abord)
+        cores[c] |= cores.pop(d)
+        inner[c] += inner.pop(d, 0) + cross.pop((c, d))
+        for (a, b), w in list(cross.items()):
+            if d in (a, b):
+                del cross[(a, b)]
+                other = a if b == d else b
+                cross[tuple(sorted((c, other)))] += w
+    return cores
 
 
-def _count(part):
-    return len({c for c in part.values() if c != -1})
+def _vectors(clusters, titles):
+    return {c: Counter(k for u in m for k in terms(titles[u])) for c, m in clusters.items()}
 
 
-def _choose(ids, weights):
-    """Résolution qui donne le nombre de thèmes le plus proche de n/8 (entre 3 et 6), sans « Autres » si possible."""
-    target = max(3, min(MAX_THEMES, round(len(ids) / 8)))
-    best = None
-    for gamma in GAMMAS:
-        part = _merge_small(ids, weights, louvain(ids, weights, gamma))
-        key = (abs(_count(part) - target), int(-1 in part.values()), gamma)
-        if best is None or key < best[0]:
-            best = (key, part)
-    return best[1]
-
-
-def _split_big(ids, weights, part):
-    """Grappe de plus de MAX_SIZE articles : redécoupée (Louvain plus fin sur elle seule) en parties d'au moins
-    MIN_SIZE, si le total reste de MAX_THEMES au plus."""
-    following = max(list(part.values()) + [0]) + 1
-    changed = True
-    while changed:
-        changed = False
-        size = Counter(part.values())
-        for c in sorted(size):
-            if c == -1 or size[c] <= MAX_SIZE or _count(part) >= MAX_THEMES:
-                continue
-            sub = sorted(u for u in ids if part[u] == c)
-            inner = {k: w for k, w in weights.items() if part[k[0]] == c and part[k[1]] == c}
-            for gamma in SPLIT_GAMMAS:
-                split = _merge_small(sub, inner, louvain(sub, inner, gamma))
-                pieces = Counter(v for v in split.values() if v != -1)
-                if len(pieces) >= 2 and min(pieces.values()) >= MIN_SIZE and _count(part) - 1 + len(pieces) <= MAX_THEMES:
-                    order = sorted(pieces, key=lambda v: min(u for u in sub if split[u] == v))
-                    renamed = {order[0]: c}
-                    for v in order[1:]:
-                        renamed[v], following = following, following + 1
-                    for u in sub:
-                        part[u] = renamed.get(split[u], c)
-                    changed = True
-                    break
-            if changed:
-                break
+def partition(ids, titles, weights):
+    """{id: numéro de thème, ou -1 pour « Autres »} (voir l'en-tête du module pour la méthode)."""
+    strength = Counter()
+    for (a, b), w in weights.items():
+        strength[a] += w
+        strength[b] += w
+    median = sorted(strength[u] for u in ids)[len(ids) // 2]
+    weak = {u for u in ids if strength[u] <= WEAK * median}
+    kept = [u for u in ids if u not in weak]
+    inside = {k: w for k, w in weights.items() if k[0] not in weak and k[1] not in weak}
+    found = defaultdict(list)
+    for u, c in louvain(kept, inside, GAMMA).items():
+        found[c].append(u)
+    cores = _merge({c: set(m) for c, m in found.items() if len(m) >= MIN_SIZE}, inside)
+    part = {u: -1 for u in ids}
+    for c, m in cores.items():
+        part.update(dict.fromkeys(m, c))
+    centers = _vectors(cores, titles)
+    for u in ids:
+        if part[u] != -1 or not cores:
+            continue
+        mine = Counter(terms(titles[u]))
+        link = {c: sum(weights.get(tuple(sorted((u, v))), 0) for v in m) for c, m in cores.items()}
+        best = max(sorted(cores), key=lambda c: link[c]) if u not in weak else None
+        if best is not None and link[best] >= LINK_MIN:
+            part[u] = best
+            continue
+        best = max(sorted(cores), key=lambda c: _cosine(mine, centers[c]))
+        if _cosine(mine, centers[best]) >= ATTACH:
+            part[u] = best
     return part
 
 
@@ -180,65 +195,89 @@ def _cosine(a, b):
     return sum(a[k] * b.get(k, 0) for k in a) / den if den else 0.0
 
 
-def _attach(ids, titles, part):
-    """Articles sans grappe : rattachés à celle dont les titres ressemblent le plus aux leurs (au-delà de ATTACH)."""
-    groups = defaultdict(list)
-    for u in ids:
-        if part[u] != -1:
-            groups[part[u]].append(u)
-    if not groups:
-        return part
-    centers = {c: Counter(k for u in m for k in terms(titles[u])) for c, m in groups.items()}
-    for u in ids:
-        if part[u] == -1:
-            mine = Counter(terms(titles[u]))
-            best = max(sorted(centers), key=lambda c: _cosine(mine, centers[c]))
-            if _cosine(mine, centers[best]) >= ATTACH:
-                part[u] = best
-    return part
-
-
 # ---------- noms ----------
-def _surfaces(titles):
-    """Forme affichée la plus fréquente de chaque clé (majuscules et accents d'origine)."""
-    forms = defaultdict(Counter)
-    for title in titles:
-        raw = _words(title, "-–")
-        low = [w.lower() for w in raw]
-        for i, w in enumerate(low):
-            forms[stem(w)][raw[i]] += 1
-            if i + 1 < len(low):
-                forms[f"{stem(w)} {stem(low[i + 1])}"][f"{raw[i]} {raw[i + 1]}"] += 1
-    return {k: c.most_common(1)[0][0] for k, c in forms.items()}
+def _tokens(title):
+    """[(clé, forme affichée)] des mots d'un titre (un mot composé compte pour un)."""
+    out = []
+    for raw in _words(title, "-–"):
+        shown = raw.capitalize() if len(raw) > 3 and raw.isupper() else raw  # « SCALAR » -> « Scalar »
+        out.append((stem(raw.lower().replace("–", "-")), shown, raw.lower()))
+    return out
+
+
+def _admissible(words):
+    """Un groupe de mots (clés, minuscules) est un nom possible : ni début ni fin sur un mot vide, ni fin sur un
+    adjectif, pas seulement des mots génériques, pas d'adverbe ni de chiffre romain à la fin, pas de mot vide à l'intérieur sauf « of »."""
+    first, last = words[0], words[-1]
+    if first[2] in STOP or last[2] in STOP or last[2] in ADJECTIVES or last[2].endswith("ly"):
+        return False
+    if any(len(w[2]) < 3 and w[2] not in KEEP_SHORT for w in (first, last)) or re.fullmatch("[ivx]+", last[2]):  # « II »
+        return False
+    if any(w[2] in STOP and w[2] != "of" for w in words[1:-1]):
+        return False
+    if last[2] not in NOUNS and not last[2].endswith("s") and last[2].endswith(ADJ_ENDINGS) and len(last[2]) > 4:
+        return False
+    return not all(w[0] in GENERIC for w in words)
+
+
+def _phrases(title):
+    """{clé du groupe de mots: forme affichée} : tous les groupes de 1 à PHRASE mots contigus admissibles du titre."""
+    tokens, found = _tokens(title), {}
+    for i in range(len(tokens)):
+        for j in range(i + 1, len(tokens) + 1):
+            words = tokens[i:j]
+            if sum(w[2] != "of" for w in words) > PHRASE:
+                break
+            if _admissible(words):
+                found.setdefault(" ".join(w[0] for w in words), " ".join(w[1] for w in words))
+    return found
 
 
 def _names(clusters, titles):
-    """Un à deux termes par grappe (quatre mots au plus) : fréquents dans ses titres, rares dans les autres ; un mot
-    déjà pris par une grappe plus grande passe en dernier. None si rien ne la distingue."""
-    shown = _surfaces(titles.values())
-    counts = {c: Counter(k for u in m for k in terms(titles[u])) for c, m in clusters.items()}
-    names, used = {}, set()
+    """Un à deux groupes de mots par grappe (NAME_WORDS mots au plus en tout), fréquents dans ses titres et rares dans les
+    autres, de préférence longs (« Bergman kernel expansion » plutôt que « Bergman ») ; un mot déjà pris par le nom
+    d'une grappe plus grande passe en dernier. None si rien ne distingue la grappe."""
+    per_title = {u: _phrases(t) for u, t in titles.items()}
+    count = {c: Counter(k for u in m for k in per_title[u]) for c, m in clusters.items()}
+    everywhere = Counter()
+    for counter in count.values():
+        everywhere.update(counter)
+    shown = defaultdict(Counter)
+    for u in sorted(titles):
+        for k, v in per_title[u].items():
+            shown[k][v] += 1
+    names, taken = {}, set()
+    total = len(titles)
     for c in sorted(clusters, key=lambda c: (-len(clusters[c]), min(clusters[c]))):
         n = len(clusters[c])
-        rest = sum(len(m) for o, m in clusters.items() if o != c) or 1
+        rest = (total - n) or 1
         scored = []
-        for key, f in counts[c].items():
-            if (f < 2 and n >= 4) or all(w in GENERIC for w in key.split()):
+        for key, f in count[c].items():
+            length = sum(w != "of" for w in key.split(" "))
+            if f < 2 and (n >= 4 or length > 2):
                 continue
-            share, elsewhere = f / n, sum(counts[o].get(key, 0) for o in counts if o != c) / rest
+            share, elsewhere = f / n, (everywhere[key] - f) / rest
             if elsewhere >= share:
                 continue
-            scored.append((-(share * math.log((share + .01) / (elsewhere + .01) + 1) * (1.35 if " " in key else 1)), key))
-        taken = {w for k in used for w in k.split()}
-        picked = []
-        for _, key in sorted(scored, key=lambda s: (bool(set(s[1].split()) & taken), s[0])):
-            if key in used or any(set(key.split()) & set(p.split()) for p in picked):
+            # un mot seul est vague (« Phase », « Matrix ») : les groupes de plusieurs mots passent devant
+            scored.append((share * math.log((share + .01) / (elsewhere + .01) + 1) * (.6, 1.25, 1.5, 1.6)[length - 1], f, key))
+        # un groupe de mots est écarté si un groupe plus long le contient et le suit de près
+        keys = {key for _, _, key in scored}
+        best_f = {key: f for _, f, key in scored}
+        scored = [s for s in scored
+                  if not any(s[2] != o and f" {s[2]} " in f" {o} " and best_f[o] >= .7 * s[1] for o in keys)]
+        picked, used, top = [], set(), 0
+        for score, f, key in sorted(scored, key=lambda s: (bool(set(s[2].split()) & taken), -s[0], s[2])):
+            words = {w for w in key.split() if w != "of"}
+            if words & used or len(used) + len(words) > NAME_WORDS or (picked and (score < .5 * top or len(words) < 2)):
                 continue
+            top = top if picked else score
             picked.append(key)
-            if len(picked) == 2 or sum(len(p.split()) for p in picked) >= 4:
+            used |= words
+            if len(picked) == 2:
                 break
-        used.update(picked)
-        name = ", ".join(shown.get(k, k) for k in picked)
+        taken |= used
+        name = ", ".join(shown[k].most_common(1)[0][0] for k in picked)
         names[c] = name[:1].upper() + name[1:] if name else None
     return names
 
@@ -253,9 +292,10 @@ def _central(members, weights):
 
 
 def themes(nodes, edges):
-    """[{name, count, central, around, others}] dans l'ordre d'affichage (les plus grands d'abord, « Autres » en
-    dernier) et {id d'article: rang du thème}. `name` vaut None quand aucun mot ne distingue la grappe : la page
-    écrit alors « Autour de » l'article central (`around` : premier auteur et année)."""
+    """([{name, count, central, around, others}], {id d'article: rang du thème}) dans l'ordre d'affichage (les plus
+    grands d'abord, « Autres » en dernier). `name` vaut None quand aucun groupe de mots ne distingue la grappe : la
+    page écrit alors « Autour de » l'article central (`around` : premier auteur et année). Un seul thème (ou
+    aucun) : ([], {}), la page colore alors par année."""
     titles = {n["id"]: n.get("title") or "" for n in nodes}
     ids = sorted(titles)
     if len(ids) < 2 * MIN_SIZE:
@@ -265,7 +305,7 @@ def themes(nodes, edges):
         if a in titles and b in titles and a != b and strength > 0:
             key = (a, b) if a < b else (b, a)
             weights[key] = weights.get(key, 0) + strength
-    part = _attach(ids, titles, _split_big(ids, weights, _choose(ids, weights)))
+    part = partition(ids, titles, weights)
     clusters = defaultdict(list)
     for u in ids:
         clusters[part[u]].append(u)

@@ -3,7 +3,8 @@
 Candidats : les références de l'article, les articles qui le citent, et les articles souvent cités par ces
 voisins directs (second niveau). Proximité de chacun avec lui : références communes (couplage bibliographique)
 et articles qui les citent ensemble (co-citation), rapportées à la taille des listes, plus un peu pour le lien
-direct. Les plus proches (40) forment le graphe ; deux d'entre eux sont reliés selon leurs références communes
+direct. Les plus proches (40 ; 100 avec une clé d'API de Semantic Scholar : le choix se fait parmi les candidats déjà
+téléchargés, sans requête de plus) forment le graphe ; deux d'entre eux sont reliés selon leurs références communes
 (ou si l'un cite l'autre). À côté : les travaux antérieurs (les plus cités par le graphe) et dérivés (ceux qui
 citent le plus d'articles du graphe). Le graphe est gardé quinze jours.
 
@@ -26,16 +27,18 @@ import unicodedata
 
 import httpx
 
-from . import db, s2, themes
+from . import aithemes, db, s2, themes
 from .arxiv import fetch_metadata, fetch_titles, with_retry
 from .feed import tex_text
 
 S2 = s2.GRAPH
 FIELDS = "paperId,title,year,citationCount,externalIds,authors"
-NODES = 40
+NODES = 40          # articles du graphe sans clé d'API
+NODES_KEYED = 100   # avec une clé : la limite ne choisit que parmi les candidats déjà téléchargés (aucune requête en plus)
 SECOND = 300        # voisins de second niveau examinés (une requête de plus)
 EDGES = 4           # liens gardés par article (les plus forts)
-SIDE = 15           # travaux antérieurs et dérivés
+SIDE = 15           # travaux antérieurs et dérivés (SIDE_KEYED pour un graphe de NODES_KEYED articles)
+SIDE_KEYED = 25
 DIRECT = 0.05       # proximité ajoutée pour un lien direct (référence de l'article, ou article qui le cite)
 COCITED = 0.35      # co-citations rapportées à (citations · citations de l'article) ** COCITED
 CANDIDATES = 1200     # au-delà (article très cité), seules les 1000 citations rendues par S2 et les références comptent
@@ -200,13 +203,19 @@ def _same(a, b):
     return min(len(x), len(y)) > 20 and difflib.SequenceMatcher(None, x, y).ratio() >= 0.9
 
 
+def limit_for(api_key):
+    """Nombre d'articles du graphe : 100 avec une clé d'API Semantic Scholar, 40 sans."""
+    return NODES_KEYED if api_key else NODES
+
+
 def build(arxiv_id, api_key=None):
     """Graphe des papiers liés à l'article arXiv `arxiv_id` (sans version). Les articles affichés qui sont sur
     arXiv y prennent leur titre et leurs auteurs (Semantic Scholar en abîme parfois : « anggl(N) »), puis le
     graphe est recalculé (les doublons se reconnaissent mieux)."""
     origin, candidates, refs_of = fetch(arxiv_id, api_key)
+    limit = limit_for(api_key)
     _step("compute")
-    data = compute(origin, candidates, refs_of)
+    data = compute(origin, candidates, refs_of, limit)
     asked = set()
     for _ in range(2):  # un second tour pour les articles qu'aurait fait apparaître le premier
         shown = {p["arxivId"] for p in [*data["nodes"], *data["prior"], *data["derivative"]] if p.get("arxivId")} - asked
@@ -223,7 +232,7 @@ def build(arxiv_id, api_key=None):
                 title, authors = titles[paper["arxivId"]]
                 paper["title"], paper["authors"] = tex_text(title), [a for a in authors if a][:12] or paper["authors"]  # « -- » → « – »…
         _step("compute")
-        data = compute(origin, candidates, refs_of)
+        data = compute(origin, candidates, refs_of, limit)
     if origin.get("unknown"):
         data["degraded"] = True  # arXiv n'a pas décrit l'article : ses autres fiches ne sont pas reconnues
     return data
@@ -347,13 +356,14 @@ def _merge(origin, candidates, refs_of):
     return kept, refs, origin_refs
 
 
-def compute(origin, candidates, refs_of):
+def compute(origin, candidates, refs_of, limit=None):
     """Proximité de chaque candidat avec l'article, rapportée à la taille des listes (un classique cité partout
     n'écrase pas un travail proche) : références communes rapportées aux deux listes de références (indice de
     Salton), co-citations aux citations des deux articles (moins fortement : les classiques restent présents),
     un peu plus pour un lien direct ; poids réglés pour retrouver au mieux les graphes de Connected Papers.
     Les plus proches forment le graphe ; à côté, les travaux antérieurs (les plus cités par le graphe) et
-    dérivés (ceux qui citent le plus d'articles du graphe)."""
+    dérivés (ceux qui citent le plus d'articles du graphe). `limit` : taille du graphe (NODES par défaut)."""
+    limit = limit or NODES
     candidates, refs_of, origin_refs = _merge(origin, candidates, refs_of)
     citers = [c for c in candidates if candidates[c]["rel"] == "cite"]
     for key, paper in candidates.items():
@@ -367,7 +377,7 @@ def compute(origin, candidates, refs_of):
     ranked = sorted(candidates.values(), key=lambda p: (-p["score"], -p["citations"]))
     nodes, others = [], []
     for paper in ranked:
-        (nodes if len(nodes) < NODES and paper["score"] > 0 else others).append(paper)
+        (nodes if len(nodes) < limit and paper["score"] > 0 else others).append(paper)
     # liens : tous, mais seuls les plus forts de chaque article (références communes rapportées aux deux listes,
     # ou l'un cite l'autre) sont dessinés d'emblée, pour que le graphe reste lisible ; les autres apparaissent quand
     # on choisit l'un des deux articles. `strength` (références communes, + 3 si citation) règle la distance
@@ -389,11 +399,11 @@ def compute(origin, candidates, refs_of):
     citing = {p["id"]: [n for n in in_graph if n in refs_of.get(p["id"], ())] + (["origin"] if p["rel"] == "cite" else []) for p in others}
     def side(links, keep):
         found = [{**p, "links": links[p["id"]]} for p in others if keep(p) and len(links[p["id"]]) >= 2]
-        return sorted(found, key=lambda p: (-len(p["links"]), -p["citations"]))[:SIDE]
+        return sorted(found, key=lambda p: (-len(p["links"]), -p["citations"]))[:SIDE_KEYED if limit > NODES else SIDE]
     prior = side(cited_by, lambda p: p["rel"] != "cite")
     derivative = side(citing, lambda p: p["rel"] == "cite")
     origin = {k: v for k, v in origin.items() if k != "refs"}
-    return {"format": FORMAT, "origin": origin, "nodes": nodes, "edges": edges, "prior": prior, "derivative": derivative,
+    return {"format": FORMAT, "limit": limit, "origin": origin, "nodes": nodes, "edges": edges, "prior": prior, "derivative": derivative,
             "candidates": len(candidates), "withReferences": sum(1 for k in candidates if refs_of.get(k))}
 
 
@@ -408,6 +418,20 @@ def _cached(arxiv_id, since=None):
     return {**data, "builtAt": row["built_at"]}
 
 
+def _enough(found, api_key):
+    """Graphe gardé assez grand pour la limite d'aujourd'hui : construit avec une limite au moins égale (ceux d'avant
+    la limite de 100 n'en disent rien : 40), ou qui ne l'avait pas atteinte (pas plus de candidats proches). Sinon
+    (clé d'API ajoutée depuis) il est reconstruit à l'ouverture, à 100 articles."""
+    limit = found.get("limit") or NODES
+    return limit >= limit_for(api_key) or len(found.get("nodes") or []) < limit
+
+
+def kept(arxiv_id):
+    """Graphe gardé de l'article (avec « builtAt »), ou None."""
+    _ensure()
+    return _cached(normalize(arxiv_id))
+
+
 def normalize(arxiv_id):
     """Identifiant tel que Semantic Scholar et la bibliothèque l'écrivent : sans la sous-catégorie des anciens
     identifiants (math.DG/0404494 → math/0404494)."""
@@ -420,7 +444,9 @@ def graph(arxiv_id, api_key=None, refresh=False):
     _ensure()
     arxiv_id = normalize(arxiv_id)
     if not refresh and (found := _cached(arxiv_id)):
-        return found
+        if _enough(found, api_key):
+            return found
+        refresh = True  # trop petit pour la limite d'aujourd'hui (clé ajoutée) : reconstruit
     asked = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
     if getattr(_current, "job", None) is None:
         if not _lock.acquire(timeout=90):
@@ -450,7 +476,7 @@ def start(arxiv_id, api_key=None, refresh=False, kept=False):
     pour un article déjà en construction suit celle-ci. `kept` : rien n'est lancé s'il n'y a pas de graphe gardé."""
     _ensure()
     arxiv_id = normalize(arxiv_id)
-    if not refresh and (found := _cached(arxiv_id)):
+    if not refresh and (found := _cached(arxiv_id)) and (kept or _enough(found, api_key)):
         return {"id": arxiv_id, "state": "done", "graph": found}
     if kept:
         return {"id": arxiv_id, "state": "none"}
@@ -508,6 +534,15 @@ def annotate(data):
     data["themes"], rank = themes.themes(data.get("nodes", []), data.get("edges", []))
     for node in data.get("nodes", []):
         node["theme"] = rank.get(node["id"])
+    arxiv_id = data["origin"].get("arxivId")
+    chosen = aithemes.stored(normalize(arxiv_id), data) if arxiv_id else None
+    data.pop("aiThemes", None)
+    for node in data.get("nodes", []):
+        node.pop("aiTheme", None)
+    if chosen:  # thèmes choisis par l'assistant pour ce graphe (à la demande de l'utilisateur) : à côté des automatiques
+        data["aiThemes"] = {"themes": chosen["themes"], "model": chosen["model"], "createdAt": chosen["createdAt"], "language": chosen["language"]}
+        for node in data.get("nodes", []):
+            node["aiTheme"] = chosen["rank"].get(node["id"])
     with db.connect() as connection:
         papers = connection.execute("SELECT id, arxiv_id, in_library FROM papers WHERE archived_of IS NULL").fetchall()
     library = {r["arxiv_id"]: r["id"] for r in papers if r["in_library"]}

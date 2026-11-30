@@ -56,7 +56,7 @@ class Related(unittest.TestCase):
                                                           "references": [{"paperId": r} for r in BATCH[i]]} for i in body["ids"]],
                          raise_for_status=lambda: None)
 
-    def run_build(self, titles=None):
+    def run_build(self, titles=None, api_key=None):
         test = self
 
         class Client:
@@ -86,7 +86,7 @@ class Related(unittest.TestCase):
              mock.patch.object(related, "fetch_metadata", return_value=meta), mock.patch.object(related.time, "sleep"), \
              mock.patch.object(related, "fetch_titles", **({"side_effect": titles} if isinstance(titles, Exception) else {"return_value": titles or {}})) as arxiv:
             self.arxiv = arxiv
-            return related.graph("0806.2370")
+            return related.graph("0806.2370", api_key)
 
     def test_closeness_duplicates_and_cache(self):
         data = self.run_build()
@@ -105,6 +105,19 @@ class Related(unittest.TestCase):
         again = self.run_build()                    # gardé : pas de nouvelle requête
         self.assertEqual(len(self.calls), n)
         self.assertEqual(again["nodes"][0]["id"], "C1")
+
+    def test_graph_size_depends_on_the_api_key(self):
+        # 40 articles sans clé d'API, 100 avec : la limite ne choisit que parmi les candidats déjà téléchargés
+        with mock.patch.object(related, "compute", wraps=related.compute) as compute:
+            self.run_build()
+            self.assertEqual(compute.call_args.args[3], 40)
+        with db.connect() as connection:
+            connection.execute("DELETE FROM related_graphs")  # sinon : le graphe gardé est rendu tel quel
+        with mock.patch.object(related, "compute", wraps=related.compute) as compute:
+            data = self.run_build(api_key="une-cle")
+            self.assertEqual(compute.call_args.args[3], 100)
+        self.assertEqual(data["limit"], 100)
+        self.assertEqual((related.limit_for(None), related.limit_for("une-cle")), (40, 100))
 
     def test_titles_from_arxiv(self):
         # titre abîmé par Semantic Scholar (« anggl(N) ») : repris d'arXiv, avec ses auteurs ; « -- » devient « – »
@@ -226,6 +239,36 @@ class SideLists(unittest.TestCase):
         self.assertEqual([(x["id"], sorted(x["links"])) for x in data["prior"]], [("K", ["B", "C", "D", "origin"]), ("A", ["B", "C", "D", "origin"])])
         self.assertEqual([(x["id"], sorted(x["links"])) for x in data["derivative"]], [("E", ["C", "D", "origin"])])
         self.assertNotIn("refs", data["origin"])
+
+    def test_limit_chooses_among_downloaded_candidates(self):
+        def p(i):
+            return {"id": f"P{i:03d}", "arxivId": None, "doi": None, "title": f"Paper about topic {i}", "year": 2000, "citations": 100 - i % 50, "authors": ["A. B"], "rel": "ref"}
+        origin = {"id": "arXiv:1", "arxivId": "1", "doi": None, "title": "Origin", "year": 2001, "citations": 3, "authors": [], "refs": []}
+        candidates = {f"P{i:03d}": p(i) for i in range(130)}
+        refs = {key: [] for key in candidates}
+        self.assertEqual(len(related.compute(origin, dict(candidates), refs)["nodes"]), related.NODES)
+        data = related.compute(origin, dict(candidates), refs, related.NODES_KEYED)
+        self.assertEqual((len(data["nodes"]), data["limit"]), (100, 100))
+        self.assertLessEqual(len(data["prior"]), related.SIDE_KEYED)
+
+    def test_kept_graph_too_small_for_a_new_key_is_rebuilt(self):
+        """Graphe gardé à 40 articles (sans clé) : avec une clé, il est reconstruit à 100 ; sauf s'il n'avait pas atteint
+        40 (pas d'autres candidats) ou qu'on ne demande que le graphe gardé (kept)."""
+        full = {"nodes": [{"id": str(i)} for i in range(40)]}
+        self.assertTrue(related._enough(full, None))
+        self.assertFalse(related._enough(full, "key"))  # ancien graphe, sans « limit » : 40
+        self.assertFalse(related._enough({**full, "limit": 40}, "key"))
+        self.assertTrue(related._enough({**full, "limit": 100}, "key"))
+        self.assertTrue(related._enough({"nodes": full["nodes"][:30], "limit": 40}, "key"))
+        # gardé il y a longtemps : rien de construit depuis la demande (`since`)
+        with mock.patch.object(related, "_cached", side_effect=lambda arxiv_id, since=None: None if since else {**full, "builtAt": "x"}):
+            self.assertEqual(related.start("0806.2370", "key", kept=True)["state"], "done")
+            with mock.patch.object(related, "build", return_value={**full, "limit": 100, "nodes": []}) as build:
+                related.graph("0806.2370", "key")
+                build.assert_called_once()
+                build.reset_mock()
+                related.graph("0806.2370", None)
+                build.assert_not_called()
 
     def test_all_links_kept_strongest_drawn(self):
         # tous les liens sont rendus ; chaque article en a au moins quatre dessinés d'emblée (ses plus forts), pas tous

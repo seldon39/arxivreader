@@ -18,9 +18,11 @@ function failure(status, data) {
 }
 
 // `keepalive` : l'envoi se termine même si la page se ferme (position de lecture)
-async function request(method, url, body, headers = {}, { keepalive = false } = {}) {
+// `signal` : AbortController de la page (demande longue qu'elle peut abandonner)
+async function request(method, url, body, headers = {}, { keepalive = false, signal = null } = {}) {
   const options = { method, headers: { ...headers } };
   if (keepalive) options.keepalive = true;
+  if (signal) options.signal = signal;
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
@@ -108,6 +110,8 @@ export const api = {
   related: (query, refresh = false, kept = false) => request("POST", "/api/related", { query, refresh, kept }),
   relatedStatus: (id) => request("GET", `/api/related/status?id=${encodeURIComponent(id)}`),
   relatedCancel: (id) => request("POST", "/api/related/cancel", { id }),
+  // thèmes choisis par l'assistant IA (une demande, parfois d'une minute) ; abandonnable par `signal`
+  relatedThemes: (arxivId, model, language, signal) => request("POST", "/api/related/themes", { arxivId, model, language }, {}, { signal }),
   feed: (view, day) => request("GET", `/api/feed?view=${encodeURIComponent(view)}${day ? `&day=${day}` : ""}`),
   feedNewVersions: (force) => request("GET", `/api/feed/new-versions${force ? "?force=true" : ""}`),
   refreshFeed: (view) => request("POST", "/api/feed/refresh", { view }),
