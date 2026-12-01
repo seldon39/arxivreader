@@ -38,6 +38,12 @@ _pools_lock = threading.Lock()
 CATEGORY = re.compile(r"[a-z-]+\.[A-Za-z-]+")
 STANDALONE = {"math-ph", "hep-th", "hep-ph", "hep-ex", "hep-lat", "quant-ph", "gr-qc", "nucl-th", "nucl-ex"}
 BOOLEAN_WORDS = {"AND", "OR", "NOT", "ANDNOT"}
+# mots vides de l'anglais (liste de Lucene) : arXiv ne les indexe pas, et en exiger un isolé vide les résultats
+# (« Attention Is All You Need » : aucun article à cause de « is ») ; écartés hors expressions exactes et hors noms d'auteurs
+STOPWORDS = {"a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in", "into", "is", "it", "no", "not",
+             "of", "on", "or", "such", "that", "the", "their", "then", "there", "these", "they", "this", "to", "was",
+             "will", "with"}
+KEEP_STOPWORDS = {"author", "report", "category"}
 ARXIV_ID = re.compile(r"(\d{4}\.\d{4,5}|[a-z-]+(\.[A-Z]{2})?/\d{7})(v\d+)?", re.I)
 
 
@@ -71,20 +77,24 @@ def normalize_category(category):
     return f"{archive.lower()}.{sub.upper() if len(sub) == 2 else sub.lower()}"
 
 
-def _words(value):
+def _words(value, field="all"):
     """Mots d'un critère ; « entre guillemets » : expression exacte. Caractères de la syntaxe d'arXiv retirés,
-    et mots AND / OR / NOT écartés (arXiv les prendrait pour des opérateurs et refuserait la requête)."""
+    mots AND / OR / NOT écartés (arXiv les prendrait pour des opérateurs et refuserait la requête), et mots vides
+    écartés sauf dans les noms d'auteurs (gardés s'il ne reste qu'eux)."""
     value = value.replace("“", '"').replace("”", '"')
     parts = re.findall(r'"([^"]+)"|(\S+)', value)
     clean = lambda text: re.sub(r'[()":\[\]\\{}~]', " ", text).strip()
     phrases = [clean(p) for p, _ in parts if p and clean(p)]
     words = [w for _, word in parts if word for w in clean(word).split()]
-    return phrases, [w for w in words if w.upper() not in BOOLEAN_WORDS]
+    words = [w for w in words if w.upper() not in BOOLEAN_WORDS]
+    if field not in KEEP_STOPWORDS:
+        words = [w for w in words if w.lower() not in STOPWORDS] or (words if not phrases else [])
+    return phrases, words
 
 
 def _term(field, value):
     prefix = FIELDS[field]
-    phrases, words = _words(value)
+    phrases, words = _words(value, field)
     pieces = [f'{prefix}:"{p}"' for p in phrases] + [f"{prefix}:{w}" for w in words]
     if not pieces:
         return None

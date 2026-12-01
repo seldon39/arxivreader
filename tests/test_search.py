@@ -39,8 +39,8 @@ class Query(unittest.TestCase):
         self.assertEqual(expression, "((cat:math.DG OR cat:math.CV)) AND submittedDate:[202401010000 TO 202412312359]")
 
     def test_syntax_characters_and_empty(self):
-        expression, _ = build_query([{"field": "title", "value": "a:(b) [c]"}])
-        self.assertEqual(expression, "(ti:a AND ti:b AND ti:c)")
+        expression, _ = build_query([{"field": "title", "value": "x:(b) [c]"}])
+        self.assertEqual(expression, "(ti:x AND ti:b AND ti:c)")
         with self.assertRaises(SearchError):
             build_query([{"field": "all", "value": "  "}])
         with self.assertRaises(SearchError):
@@ -126,6 +126,14 @@ class AuditFixes(ProfileSort):
             build_query([{"field": "all", "value": "Bergman", "op": "not"}])
         self.assertEqual(build_query([{"field": "title", "value": "x", "op": "not"}, {"field": "all", "value": "kernel"}])[0],
                          "(all:kernel) ANDNOT ti:x")
+
+    def test_stopwords(self):
+        # arXiv n'indexe pas les mots vides : « Attention Is All You Need » ne trouvait rien à cause de « is »
+        self.assertEqual(build_query([{"field": "all", "value": "Attention Is All You Need"}])[0],
+                         "(all:Attention AND all:All AND all:You AND all:Need)")
+        self.assertEqual(build_query([{"field": "title", "value": 'the "theory of everything" of'}])[0], 'ti:"theory of everything"')
+        self.assertEqual(build_query([{"field": "author", "value": "An"}])[0], "au:An")  # nom propre gardé
+        self.assertEqual(build_query([{"field": "title", "value": "The It"}])[0], "(ti:The AND ti:It)")  # rien d'autre : gardés
 
     def test_categories_and_last_page(self):
         from unittest import mock
