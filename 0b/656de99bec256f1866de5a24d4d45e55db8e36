@@ -1,0 +1,26 @@
+app/search.py
+  s_a838f9eccd6db6::t_e09bf1e2359592 105-109
+  s_a838f9eccd6db6::t_e0dc486debac09 47,96,102-104,110-123,144,249-250
+tests/test_search.py
+  s_a838f9eccd6db6::t_e0dc486debac09 133,136-143
+README.fr.md
+  s_a838f9eccd6db6::t_d3526ab6ce0a77 204-205
+README.md
+  s_a838f9eccd6db6::t_b33895ee5b5a24 195-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0b656de99bec256f1866de5a24d4d45e55db8e36",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
