@@ -44,6 +44,7 @@ STOPWORDS = {"a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "if"
              "of", "on", "or", "such", "that", "the", "their", "then", "there", "these", "they", "this", "to", "was",
              "will", "with"}
 KEEP_STOPWORDS = {"author", "report", "category"}
+PHRASE_BOOST = {"all", "title", "abstract"}
 ARXIV_ID = re.compile(r"(\d{4}\.\d{4,5}|[a-z-]+(\.[A-Z]{2})?/\d{7})(v\d+)?", re.I)
 
 
@@ -92,13 +93,34 @@ def _words(value, field="all"):
     return phrases, words
 
 
-def _term(field, value):
+def _term(field, value, op="and"):
     prefix = FIELDS[field]
     phrases, words = _words(value, field)
     pieces = [f'{prefix}:"{p}"' for p in phrases] + [f"{prefix}:{w}" for w in words]
     if not pieces:
         return None
-    return pieces[0] if len(pieces) == 1 else "(" + " AND ".join(pieces) + ")"
+    joined = pieces[0] if len(pieces) == 1 else "(" + " AND ".join(pieces) + ")"
+    # plusieurs mots sans guillemets (un titre tapé tel quel) : la suite exacte en plus, pour qu'arXiv classe plus
+    # haut les articles qui la contiennent (même ensemble de résultats : l'expression contient tous les mots)
+    # (seulement pour du texte simple : ni opérateur AND / OR / NOT, ni caractère de la syntaxe d'arXiv)
+    raw = value.split()
+    plain = not re.search(r'[()":\[\]\\{}~“”]', value) and not any(w.upper() in BOOLEAN_WORDS for w in raw)
+    phrase = " ".join(raw)
+    if op != "not" and field in PHRASE_BOOST and plain and len(words) >= 2:
+        return f'({prefix}:"{phrase}" OR {joined})'
+    return joined
+
+
+def _plain(text):
+    return " ".join(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
+
+def _title_first(items, terms):
+    """Articles dont le titre est exactement le texte cherché (au signe près) en tête de page : arXiv classe mal
+    un titre court et célèbre (« Attention Is All You Need » arrivait 7e)."""
+    typed = {_plain(t.get("value")) for t in terms if t.get("field", "all") in ("all", "title") and t.get("op", "and") != "not"}
+    typed.discard("")
+    return sorted(items, key=lambda i: _plain(i.get("title")) not in typed) if typed else items
 
 
 def build_query(terms, categories=(), dates=None):
@@ -119,7 +141,7 @@ def build_query(terms, categories=(), dates=None):
             else:  # identifiants cherchés : liste à part, combinée par arXiv avec le reste (filtre)
                 ids += found
             continue
-        piece = _term(field, value)
+        piece = _term(field, value, op)
         if piece is None:
             continue
         if op == "not":
@@ -224,6 +246,8 @@ def search(terms, categories=(), cross=True, dates=None, sort="relevance", page=
         return _pool_page(expression, ids, only_primary, sort, page, api_key)
     start = page * PAGE_SIZE
     items, total = _fetch(expression, ids, sort, start, PAGE_SIZE)
+    if sort == "relevance":
+        items = _title_first(items, terms)
     remember(items)
     # arXiv ne va pas au-delà de MAX_START résultats : dernière page atteignable
     last_page = (min(total, MAX_START) - 1) // PAGE_SIZE if total else 0

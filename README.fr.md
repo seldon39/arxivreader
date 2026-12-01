@@ -201,7 +201,8 @@ L'onglet « Recherche » interroge tout arXiv (interface publique export.arxiv.o
 sa recherche avancée : critères par champ (tous les champs, titre, auteur, résumé, commentaires, référence de
 journal, catégorie, numéro de rapport, identifiant) reliés par ET / OU / SAUF, « expression exacte » entre
 guillemets (hors guillemets et noms d'auteurs, les mots courants de l'anglais comme « the », « of », « is » sont
-laissés de côté : arXiv ne les indexe pas, et en exiger un ne donnait aucun résultat), catégories (vos catégories du feed proposées, d'autres ajoutées), articles croisés compris ou
+laissés de côté : arXiv ne les indexe pas, et en exiger un ne donnait aucun résultat ; plusieurs mots tapés tels quels comptent aussi comme une expression, et
+un article dont le titre est exactement le texte tapé passe en tête de page), catégories (vos catégories du feed proposées, d'autres ajoutées), articles croisés compris ou
 non, période de soumission (12 derniers mois, une année, une période), tri par pertinence, par date, ou
 « Pour vous » (les 200 résultats les plus pertinents pour arXiv, reclassés selon votre profil comme le feed),
 pages de 25 résultats. Les résultats se présentent comme le feed (pertinence pour votre profil, avis, ajout

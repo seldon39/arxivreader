@@ -130,10 +130,17 @@ class AuditFixes(ProfileSort):
     def test_stopwords(self):
         # arXiv n'indexe pas les mots vides : « Attention Is All You Need » ne trouvait rien à cause de « is »
         self.assertEqual(build_query([{"field": "all", "value": "Attention Is All You Need"}])[0],
-                         "(all:Attention AND all:All AND all:You AND all:Need)")
+                         '(all:"Attention Is All You Need" OR (all:Attention AND all:All AND all:You AND all:Need))')
         self.assertEqual(build_query([{"field": "title", "value": 'the "theory of everything" of'}])[0], 'ti:"theory of everything"')
         self.assertEqual(build_query([{"field": "author", "value": "An"}])[0], "au:An")  # nom propre gardé
-        self.assertEqual(build_query([{"field": "title", "value": "The It"}])[0], "(ti:The AND ti:It)")  # rien d'autre : gardés
+        self.assertEqual(build_query([{"field": "title", "value": "The It"}])[0], '(ti:"The It" OR (ti:The AND ti:It))')  # rien d'autre : gardés
+
+    def test_exact_title_first(self):
+        from app.search import _title_first
+        items = [{"title": "Tool Attention Is All You Need"}, {"title": "Attention is all you need."}, {"title": "Other"}]
+        ranked = _title_first(items, [{"field": "all", "value": "Attention Is All You Need"}])
+        self.assertEqual([i["title"] for i in ranked], ["Attention is all you need.", "Tool Attention Is All You Need", "Other"])
+        self.assertEqual(_title_first(items, [{"field": "author", "value": "Other"}]), items)
 
     def test_categories_and_last_page(self):
         from unittest import mock

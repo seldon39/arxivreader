@@ -192,7 +192,8 @@ an argument used without an explicit reference does not show up.
 The "Search" tab queries all of arXiv (public API at export.arxiv.org/api) with the options of its advanced
 search: criteria by field (all fields, title, author, abstract, comments, journal reference, category,
 report number, identifier) combined with AND / OR / NOT, "exact phrase" in quotes (outside quotes and author names, common English
-words such as "the", "of", "is" are left out: arXiv does not index them, and requiring one returned nothing), categories (your feed
+words such as "the", "of", "is" are left out: arXiv does not index them, and requiring one returned nothing; several words typed as they are also count as a phrase, and a paper whose title is exactly
+the text typed comes first on the page), categories (your feed
 categories are offered, others can be added), cross-lists included or not, submission period (past
 12 months, a year, a date range), sorted by relevance, by date, or "For you" (arXiv's 200 most relevant
 results, re-ranked by your profile like the feed), in pages of 25 results. Results look like the feed
