@@ -230,7 +230,7 @@ def abstracts(papers, api_key=None):
 
 
 def _authors(paper, short=False):
-    names = [a for a in paper.get("authors") or [] if a]
+    names = [_clean(a) for a in paper.get("authors") or [] if _clean(a)]
     if not names:
         return "?"
     if short and len(names) > 3:
@@ -278,7 +278,8 @@ def markdown(graph, source="ai", language="fr", api_key=None, pinned=()):
     built = str(graph.get("builtAt") or "")[:4]
     pinned = [i for i in pinned if i in by_id]
     chosen = select(nodes, themes, theme_of, count, int(built) if built.isdigit() else None, pinned)
-    listed = [origin, *nodes, *(graph.get("prior") or []), *(graph.get("derivative") or [])]
+    # l'article d'origine : ses citations sont celles trouvées parmi les candidats (1000 au plus), pas un total à comparer
+    listed = [{**origin, "citations": None}, *nodes, *(graph.get("prior") or []), *(graph.get("derivative") or [])]
     checks, unchecked = crosscheck.check(listed)
     texts, failed = abstracts([{**p, "doi": checks[p["id"]]["doi"]} if p["id"] in checks else p
                                for p in (origin, *(by_id[i] for i in chosen))], api_key)  # DOI corrigé : son résumé
@@ -287,7 +288,8 @@ def markdown(graph, source="ai", language="fr", api_key=None, pinned=()):
         return _ids({**p, "doi": checks[p["id"]]["doi"]} if p["id"] in checks else p)
 
     def notes(p):
-        return [w["notes"][x["kind"]].format(**{**x, "why": w["why"].get(x.get("why"), "")}) for x in checks.get(p["id"], {}).get("notes", [])]
+        return [w["notes"][x["kind"]].format(**{**{k: _clean(v) if isinstance(v, str) else v for k, v in x.items()},
+                                                "why": w["why"].get(x.get("why"), "")}) for x in checks.get(p["id"], {}).get("notes", [])]
 
     links = {}
     for a, b, strength, *_ in sorted(graph.get("edges") or [], key=lambda e: -(e[2] or 0)):

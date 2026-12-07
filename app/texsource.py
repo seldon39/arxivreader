@@ -32,9 +32,10 @@ def input_target(match):
 # d'énoncés (\newtheorem… mis dans un paquet personnel)
 PACKAGE = re.compile(r"\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}")
 # lignes d'un .sty du projet gardées dans le texte développé, juste après son \usepackage : celles qui déclarent des
-# énoncés (le reste du paquet, macros internes à @, n'est pas du texte de l'article)
-THEOREM_LINE = re.compile(r"^[^\n]*\\(?:newtheorem|spnewtheorem|declaretheorem|newaliascnt|numberwithin|theoremstyle)\b[^\n]*\n?",
-                          re.M)
+# énoncés (le reste du paquet, macros internes à @, n'est pas du texte de l'article), avec les lignes suivantes qui en
+# continuent les arguments (« \newtheorem{definition} » puis « {Definition} » à la ligne)
+THEOREM_LINE = re.compile(r"^[^\n]*\\(?:newtheorem|spnewtheorem|declaretheorem|newaliascnt|numberwithin|theoremstyle)\b[^\n]*\n?"
+                          r"(?:[ \t]*[{\[][^\n]*\n?)*", re.M)
 # inclusions que le texte développé suit : INPUT (groupes 1, 2), puis PACKAGE (groupe 3)
 INCLUDE = re.compile(INPUT.pattern + "|" + PACKAGE.pattern)
 
@@ -62,24 +63,30 @@ AMS_CLASSES = {"amsart", "amsbook", "amsproc"}
 
 
 def _read_archive(data, extensions=(".tex", ".ltx")):
-    """Fichiers .tex de l'archive {chemin: texte} ; None si la source n'est pas du TeX (PDF seul…)."""
+    """Fichiers .tex de l'archive (et des autres `extensions` demandées) {chemin: texte} ; None si la source n'est pas
+    du TeX (PDF seul…). Les .tex/.ltx et les autres fichiers ont chacun leurs bornes (MAX_FILES, MAX_TOTAL_BYTES) :
+    des centaines de .sty ou .bbl avant le fichier principal ne le font pas manquer."""
     files = {}
     try:
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
-            total = walked = 0
+            walked = 0
+            count, total = {True: 0, False: 0}, {True: 0, False: 0}  # par sorte : .tex/.ltx (True) ou autre
+            kinds = {e in (".tex", ".ltx") for e in extensions}  # sortes demandées : lecture finie quand toutes sont pleines
             # au plus MAX_MEMBERS entrées lues (tarfile garde chacune en mémoire) et MAX_WALKED_BYTES parcourus
             for _ in range(MAX_MEMBERS):
                 member = archive.next()
-                if member is None or len(files) >= MAX_FILES:
+                if member is None or all(count[k] >= MAX_FILES for k in kinds):
                     break
                 walked += member.size
                 if walked > MAX_WALKED_BYTES:
                     break
                 if not member.isfile() or not member.name.lower().endswith(extensions):
                     continue
-                if member.size > MAX_FILE_BYTES or total + member.size > MAX_TOTAL_BYTES:
+                tex = member.name.lower().endswith((".tex", ".ltx"))
+                if count[tex] >= MAX_FILES or member.size > MAX_FILE_BYTES or total[tex] + member.size > MAX_TOTAL_BYTES:
                     continue
-                total += member.size
+                count[tex] += 1
+                total[tex] += member.size
                 raw = archive.extractfile(member).read()
                 files[posixpath.normpath(member.name.lstrip("/"))] = raw.decode("utf-8", errors="replace")
         return files or None

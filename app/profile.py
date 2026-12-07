@@ -327,9 +327,9 @@ def followed_author_papers(categories, per_author=30, days=60, stop=None):
     L'API arXiv cherche « au:Marinescu_G » à l'identique (« G. Marinescu » seulement) : on demande
     donc le nom de famille seul, un auteur à la fois (3 s entre deux requêtes, comme le demande arXiv),
     puis on filtre l'initiale du prénom et, pour un auteur connu seulement par son initiale, les
-    catégories (les homonymes sont fréquents hors des mathématiques). Même avec le nom complet (« Lei Wang »),
-    l'article doit être du même grand domaine que le feed (mathématiques, physique, informatique…) : sinon
-    c'est un homonyme.
+    catégories (les homonymes sont fréquents hors des mathématiques). Un nom complet suivi (« Lei Wang ») retient
+    aussi la forme à initiale (« L. Wang », relevance.same_person) ; dans tous les cas l'article doit être du même
+    grand domaine que le feed (mathématiques, physique, informatique…) : sinon c'est un homonyme.
     """
     fields = {f for c in categories for f in _fields(c)}
     authors = [i["label"] for i in list_items() if i["kind"] == "author"]

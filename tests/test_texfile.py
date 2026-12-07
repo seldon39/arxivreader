@@ -129,7 +129,7 @@ class TexFile(unittest.TestCase):
     def test_theorems_declared_in_a_package_of_the_project(self):
         (self.project / "preamble.sty").write_text("\\ProvidesPackage{preamble}\n\\RequirePackage{amsthm}\n"
                                                    "\\newtheorem{thm}{Theorem}[section] % main results\n"
-                                                   "\\newtheorem{lem}[thm]{Lemma}\n\\def\\pre@x{1}\n", encoding="utf-8")
+                                                   "\\newtheorem{lem}[thm]\n  {Lemma}\n\\def\\pre@x{1}\n", encoding="utf-8")  # suite à la ligne
         (self.project.parent / "outside.sty").write_text("\\newtheorem{out}{Outside}\n", encoding="utf-8")
         (self.project / "paper.tex").write_text(
             "\\documentclass{article}\n\\usepackage{amsmath, preamble}\n\\usepackage{../outside}\n\\begin{document}\n"

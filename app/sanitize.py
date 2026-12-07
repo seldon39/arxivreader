@@ -68,7 +68,7 @@ UNSAFE_STYLE = re.compile(r"url\s*\(|expression|javascript|@import|behavior", re
 # position fixe ou collante : un élément de l'article pourrait couvrir l'interface (et ses liens s'ouvrir dehors) ;
 # position relative ou absolue (texte remonté, \raisebox de LaTeXML) : gardée, elle reste dans l'article
 PINNED = re.compile(r"position\s*:\s*(fixed|sticky)\s*(!important)?\s*;?", re.I)
-CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})[ \t\r\n\f]?|(.))", re.S)
+CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|(.))", re.S)  # « \r\n » : un seul blanc
 CSS_COMMENT = re.compile(r"/\*.*?(?:\*/|$)", re.S)
 DATA_IMAGE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml)[;,]", re.I)
 
@@ -103,13 +103,16 @@ def _clean_style(value):
     if UNSAFE_STYLE.search(normal):
         return None
     if PINNED.search(normal):
-        return PINNED.sub("", normal)
+        while PINNED.search(normal):  # « posposition:fixedition:fixed » : le retrait en recompose un
+            normal = PINNED.sub("", normal)
+        return normal
     return value
 
 
-# ce qui fait reprendre un content.html enregistré : CDATA, déclaration, style échappé ou commenté, nom réservé de l'interface
-_STORED_RISK = re.compile(r"<!|<\?|style\s*=\s*(\"[^\"]*|'[^']*)(\\|/\*)"
-                          r"|\bid\s*=\s*([\"'])\s*(?:" + "|".join(map(re.escape, RESERVED_IDS)) + r")\s*\2"
+# ce qui fait reprendre un content.html enregistré : CDATA, déclaration, style échappé, commenté ou en position fixe,
+# nom réservé de l'interface
+_STORED_RISK = re.compile(r"<!|<\?|style\s*=\s*(\"[^\"]*|'[^']*)(\\|/\*|position\s*:\s*(?:fixed|sticky))"
+                          r"|\bid\s*=\s*([\"'])\s*(?:" + "|".join(map(re.escape, RESERVED_IDS)) + r")\s*\3"
                           r"|\bid\s*=\s*[\"']\s*" + re.escape(RESERVED_ID_PREFIX)
                           + r"|\bclass\s*=\s*[\"'][^\"']*(?<![\w-])(?:" + "|".join(map(re.escape, RESERVED_CLASSES)) + r")(?![\w-])"
                           r"|\bhref\s*=\s*[\"']\s*#/", re.I)

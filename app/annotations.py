@@ -359,8 +359,16 @@ def would_replace(paper_id, item):
         existing = _local_match(connection, paper_id, item["uid"], kind, target)
     if not existing or existing["paper_id"] != paper_id or existing["uid"] == item["uid"]:
         return False
-    return values["updated_at"] > (existing["updated_at"] or "") and any(
-        (values[key] or "") != (existing[key] or "") for key in ("target", "color", "quote", "note", "state"))
+    return values["updated_at"] > (existing["updated_at"] or "") and (_target(values["target"]) != _target(existing["target"]) or any(
+        (values[key] or "") != (existing[key] or "") for key in ("color", "quote", "note", "state")))
+
+
+def _target(text):
+    """Cible d'une note comparée par son contenu (ordre des clés et espaces du JSON indifférents)."""
+    try:
+        return json.loads(text) if text else None
+    except ValueError:
+        return text
 
 
 def import_one(paper_id, item):

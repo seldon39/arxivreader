@@ -5,13 +5,15 @@ DOI (requêtes par lots de 50 DOI) : même œuvre (titres compatibles, ou mêmes
 publication), année (sauf une prépublication d'arXiv publiée de 1 à 6 ans plus tard), nombre d'auteurs, citations. Les écarts forts sont signalés, jamais corrigés en silence. Un DOI qu'OpenAlex ne connaît pas est vérifié
 auprès de doi.org ; un DOI introuvable, ou qui désigne une autre œuvre chez OpenAlex, est remplacé seulement si une
 recherche par titre dans OpenAlex confirme un autre DOI (même titre, auteurs en commun, année voisine), et le
-remplacement est signalé. Fiches d'OpenAlex et contrôles gardés en mémoire le temps de la session.
+remplacement est signalé. Fiches d'OpenAlex, réponses de doi.org et recherches par titre gardées en mémoire le temps
+de la session (pas les pannes) : une nouvelle copie ne refait pas les requêtes.
 
 Coût : sans clé, OpenAlex accorde 0,10 $ par jour ; un lot de 50 DOI coûte 0,0001 $, une recherche par titre 0,001 $.
 """
 
 import difflib
 import threading
+from urllib.parse import quote
 
 import httpx
 
@@ -25,7 +27,17 @@ FIELDS = "doi,display_name,publication_year,cited_by_count,authorships,abstract_
 MAX_HANDLES = 20   # DOI inconnus d'OpenAlex vérifiés auprès de doi.org, au plus, par copie
 MAX_SEARCHES = 10  # recherches par titre (DOI à remplacer), au plus, par copie
 _works = {}        # doi en minuscules → fiche d'OpenAlex, ou None (inconnue) : la session durant
+_handles = {}      # doi → True / False (connu ou non de doi.org) : la session durant (pas les pannes)
+_searched = {}     # doi douteux → DOI confirmé par une recherche par titre, ou None : la session durant (pas les pannes)
 _lock = threading.Lock()
+
+
+def _reset():
+    """Mémoire de la session vidée (essais)."""
+    with _lock:
+        _works.clear()
+        _handles.clear()
+        _searched.clear()
 
 
 def doi_of(paper):
@@ -89,7 +101,7 @@ def _same_work(paper, work):
 
 def _registered(client, doi):
     """True si doi.org connaît le DOI, False s'il ne le connaît pas, None si on ne sait pas (réponse inattendue)."""
-    response = client.get(HANDLES + doi)
+    response = client.get(HANDLES + quote(doi, safe="/()"))  # « # » ou « ? » d'un DOI : pas une ancre ni une requête
     if response.status_code == 404:
         return False
     if response.status_code == 200:
@@ -113,7 +125,8 @@ def _search(client, paper):
         x, y = _norm(paper["title"]), _norm(str(work.get("display_name") or ""))
         if doi and _same_work(paper, work) and difflib.SequenceMatcher(None, x, y).ratio() >= 0.9:
             with _lock:
-                _works.setdefault(doi, work)
+                if _works.get(doi) is None:  # inconnue au lot (ou pas encore demandée) : la fiche trouvée
+                    _works[doi] = work
             return doi
     return None
 
@@ -143,21 +156,28 @@ def check(papers):
             notes, shown = [], paper.get("doi")
             work = found.get(doi)
             wrong = None  # raison de chercher un autre DOI
-            if work is None and paper.get("doi") and handles < MAX_HANDLES:
-                handles += 1
-                try:
-                    if _registered(client, doi) is False:
-                        wrong = {"kind": "invalid"}
-                except (httpx.HTTPError, ValueError):
-                    pass
+            if work is None and paper.get("doi") and (doi in _handles or handles < MAX_HANDLES):
+                if doi not in _handles:
+                    handles += 1
+                    try:
+                        known = _registered(client, doi)
+                        if known is not None:
+                            with _lock:
+                                _handles[doi] = known
+                    except (httpx.HTTPError, ValueError):
+                        pass
+                if _handles.get(doi) is False:
+                    wrong = {"kind": "invalid"}
             elif work is not None and not _same_work(paper, work):
                 wrong = {"kind": "other-work", "title": str(work.get("display_name") or "")}
             if wrong and paper.get("doi"):
-                new = None
-                if searches < MAX_SEARCHES:
+                new = _searched.get(doi)
+                if doi not in _searched and searches < MAX_SEARCHES:
                     searches += 1
                     try:
                         new = _search(client, paper)
+                        with _lock:
+                            _searched[doi] = new
                     except (httpx.HTTPError, ValueError):
                         new = None
                 if new and new != doi:
@@ -178,7 +198,7 @@ def check(papers):
                 mine = len(paper.get("authors") or [])
                 if count and mine and min(count, 12) != min(mine, 12):
                     notes.append({"kind": "authors", "s2": mine, "openalex": count})
-                if _diverge(paper.get("citations"), work.get("cited_by_count")):
+                if paper.get("citations") is not None and _diverge(paper["citations"], work.get("cited_by_count")):
                     notes.append({"kind": "citations", "s2": paper.get("citations") or 0, "openalex": work.get("cited_by_count") or 0})
             if notes or shown != paper.get("doi"):
                 result[paper["id"]] = {"notes": notes, "doi": shown}

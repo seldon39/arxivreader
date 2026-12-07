@@ -53,7 +53,9 @@ async function relatedThemes(arxivId, model, language, signal) {
     body: JSON.stringify({ arxivId, model, language }), signal });
   if (!response.ok) throw failure(response.status, await response.json().catch(() => ({})));
   const last = (await response.text()).split("\n").filter((line) => line.trim()).pop();
-  const data = last ? JSON.parse(last) : { error: t("related.ai.error.bad-answer"), code: "bad-answer" };
+  let data;
+  try { data = JSON.parse(last); } catch { data = null; } // pas de ligne, ou flux coupé en pleine ligne
+  if (!data || typeof data !== "object") data = { error: t("related.ai.error.bad-answer"), code: "bad-answer" };
   if (!data.graph) throw failure(400, data);
   return data.graph;
 }

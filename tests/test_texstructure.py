@@ -340,6 +340,27 @@ class InvisibleTex(unittest.TestCase):
             text, count = self.stripped(source.replace("\\newif\\ifhidden", r"\newif\ifhidden\hiddentrue", 1))
             self.assertIn("KEPT", text, source)
 
+    def test_iff_and_argument_macros_inside_a_dead_branch(self):
+        r"""\iff (symbole), \ifthenelse{…}{…}{…}, \ifbool{…} : pas des conditionnelles de TeX (aucun \fi) ; le bloc
+        \iffalse … \fi qui les contient reste mort."""
+        for inner in (r"$a\iff b$", r"\ifthenelse{\boolean{x}}{a}{b}", r"\ifbool {x}{a}{b}"):
+            text, count = self.stripped(r"Opening words. \iffalse GONE " + inner + r" GONE \fi KEPT")
+            self.assertEqual(("GONE" in text, "KEPT" in text), (False, True), inner)
+
+    def test_style_files_do_not_crowd_out_the_main_file(self):
+        """Des centaines de .sty avant main.tex dans l'archive : chaque sorte de fichier a ses bornes."""
+        import io
+        import tarfile
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+            for i, name in [(i, f"s{i}.sty") for i in range(450)] + [(0, "main.tex")]:
+                data = (br"\documentclass{article}\begin{document}\begin{theorem}x\end{theorem}\end{document}" if name == "main.tex"
+                        else b"% style\n")
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        self.assertIsNotNone(texstructure.from_source(buffer.getvalue()))
+
     def test_named_or_open_ended_conditionals_are_not_dead(self):
         r"""\let\ifx=\iffalse nomme une conditionnelle sans l'ouvrir ; \ifnum9<1\macro… : le nombre continue peut-être
         (eplain : \ifinteger) ; rien n'est retiré."""

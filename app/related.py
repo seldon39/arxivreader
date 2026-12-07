@@ -196,6 +196,18 @@ def _numbers(title):
     return [n.lower() for n in NUMBERS.findall(GARBLED.sub("→∞", title))]
 
 
+def _ids_for(paper, names):
+    """Identifiants d'auteurs de Semantic Scholar pour les noms d'arXiv : gardés là où arXiv donne, au même rang, le
+    même nom de famille (autre ordre, autres personnes : plus d'appariement sûr)."""
+    old, ids = paper.get("authors") or [], paper.get("authorIds") or []
+    return [ids[i] if i < min(len(old), len(ids)) and _family(old[i]) == _family(name) else None for i, name in enumerate(names)]
+
+
+def _family(name):
+    """Nom de famille réduit (dernier mot, lettres et chiffres) ; "" pour un nom vide ou hors alphabet latin."""
+    return _norm(name.split()[-1]) if name.split() else ""
+
+
 def _surnames(paper):
     return {_norm(name.split()[-1]) for name in paper.get("authors") or [] if name.split()}
 
@@ -271,9 +283,11 @@ def _same_people(a, b):
 def _compatible(a, b):
     """Même DOI : la même œuvre (prépublication et revue) si les années sont voisines (3 ans au plus) et si les titres
     se rapprochent ou si les auteurs sont les mêmes ; pas deux articles auxquels Semantic Scholar a donné le même DOI
-    par erreur (auteurs différents, ou titres différents sans les mêmes auteurs)."""
+    par erreur (identifiants arXiv différents, auteurs différents, ou titres différents sans les mêmes auteurs)."""
     if a.get("year") and b.get("year") and abs(a["year"] - b["year"]) > 3:
         return False
+    if a.get("arxivId") and b.get("arxivId") and a["arxivId"].lower() != b["arxivId"].lower():
+        return False  # deux prépublications : deux articles (« part I » et « part II » sous un même DOI)
     return _same_titles(a, b) or _same_people(a, b)
 
 
@@ -334,8 +348,8 @@ def build(arxiv_id, api_key=None):
             if paper.get("arxivId") in titles:
                 title, authors = titles[paper["arxivId"]]
                 names = [a for a in authors if a][:12]
-                if names and len(names) != len(paper.get("authorIds") or []):
-                    paper["authorIds"] = [None] * len(names)  # autre liste qu'à Semantic Scholar : plus d'appariement sûr
+                if names:
+                    paper["authorIds"] = _ids_for(paper, names)
                 paper["title"], paper["authors"] = tex_text(title), names or paper["authors"]  # « -- » → « – »…
         _unify_authors(candidates.values())
         _step("compute")
@@ -398,10 +412,10 @@ def fetch(arxiv_id, api_key=None):
         for rel, rows, key in (("ref", refs, "citedPaper"), ("cite", cites, "citingPaper")):
             for row in rows:
                 raw = row.get(key) if isinstance(row, dict) else None
-                if isinstance(raw, dict) and raw.get("paperId") and raw["paperId"] not in candidates:
-                    candidates[raw["paperId"]] = {**_paper(raw), "rel": rel}
                 if len(candidates) >= CANDIDATES:
                     break
+                if isinstance(raw, dict) and raw.get("paperId") and raw["paperId"] not in candidates:
+                    candidates[raw["paperId"]] = {**_paper(raw), "rel": rel}
         origin["refs"] = [c for c in candidates if candidates[c]["rel"] == "ref"]
         origin["citations"] = sum(1 for c in candidates.values() if c["rel"] == "cite")
         origin["citationsCapped"] = len(cites) >= 1000  # Semantic Scholar n'en rend que 1000 d'un coup
@@ -461,8 +475,8 @@ def _merge(origin, candidates, refs_of):
         alias[key] = twin
         main = kept[twin]
         main["citations"] = max(main["citations"] or 0, paper["citations"] or 0)
-        if main["rel"] == "second" and paper["rel"] != "second":
-            main["rel"] = paper["rel"]  # lien direct avec l'article
+        if main["rel"] == "second" and paper["rel"] != "second" or paper["rel"] == "cite":
+            main["rel"] = paper["rel"]  # lien direct avec l'article ; « cite » l'emporte (co-citations, travaux dérivés)
         for field in ("arxivId", "doi"):
             main[field] = main.get(field) or paper.get(field)
         for ident in idents(main):

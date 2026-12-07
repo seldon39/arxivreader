@@ -405,6 +405,27 @@ class MergeByIdentifier(unittest.TestCase):
         self.assertEqual(len([k for k in ("e", "f") if k in kept]), 1)
         self.assertNotIn("g", kept)  # l'article lui-même, d'après son DOI
 
+    def test_parts_with_two_arxiv_ids_and_the_cite_relation(self):
+        """Même DOI donné à « part I » et « part II » (deux identifiants arXiv) : deux articles, même pour l'article
+        lui-même ; deux fiches d'un article, l'une citée par lui, l'autre le citant : la fiche gardée le cite."""
+        origin = {"id": "arXiv:1501.00001", "arxivId": "1501.00001", "doi": "10.1/x", "title": "Homogenization of the Foo equation, part I",
+                  "year": 2015, "authors": ["H. Leschke", "A. V. Sobolev"], "refs": ["r"], "citations": 0}
+        c = {"b": self.entry("b", "Homogenization of the Foo equation, part II", 2015, doi="10.1/X", arxiv="1502.00002"),
+             "c": self.entry("c", "Homogenization of the Foo equation, part III", 2016, doi="10.1/y", arxiv="1601.00003"),
+             "d": self.entry("d", "Homogenization of the Foo equation, part IV", 2016, doi="10.1/Y", arxiv="1602.00004"),
+             "r": {**self.entry("r", "Spectral asymptotics of a reference", 2010, arxiv="1001.00001", cites=50), "rel": "ref"},
+             "s": {**self.entry("s", "Spectral asymptotics of a reference", 2010), "rel": "cite"}}
+        kept, _, _ = related._merge(origin, c, {k: [] for k in c})
+        self.assertTrue({"b", "c", "d"} <= set(kept))
+        self.assertEqual(kept["r"]["rel"], "cite")
+        self.assertNotIn("s", kept)
+
+    def test_author_ids_after_arxiv_names(self):
+        paper = {"authors": ["Wei Zhang", "Ming Li", "Соболев"], "authorIds": ["1", "2", "3"]}
+        self.assertEqual(related._ids_for(paper, ["W. Zhang", "Ming Li", "A. Sobolev"]), ["1", "2", None])
+        self.assertEqual(related._ids_for(paper, ["Ming Li", "Wei Zhang"]), [None, None])  # autre ordre
+        self.assertEqual(related._ids_for({"authors": ["A"], "authorIds": []}, ["A"]), [None])
+
     def test_unify_authors(self):
         papers = [{"authors": ["Александр Владимирович Соболев", "H. Leschke"], "authorIds": ["7", "8"]},
                   {"authors": ["A. Sobolev"], "authorIds": ["7"]},

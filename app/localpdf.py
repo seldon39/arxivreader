@@ -34,9 +34,20 @@ PAGE_CHARS = 200_000   # texte gardé par page, et en tout (l'assistant en lit 4
 TOTAL_CHARS = 800_000  # ne remplit ni la mémoire ni text.json
 S2 = s2.GRAPH
 ARXIV_STAMP = re.compile(r"arXiv:\s*(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?", re.I)
-# tampon d'arXiv : l'identifiant est suivi de la catégorie entre crochets (« arXiv:2305.12345v2 [math.DG] 3 Jun 2023 ») ;
-# une citation dans le texte (« voir arXiv:2305.12345 ») n'est pas le tampon d'un préprint
-ARXIV_STAMP_FULL = re.compile(ARXIV_STAMP.pattern + r"\s*\[[a-z-]+(?:\.[A-Za-z-]+)?\]", re.I)
+# tampon d'arXiv : l'identifiant, la catégorie entre crochets et la date (« arXiv:2305.12345v2 [math.DG] 3 Jun 2023 »),
+# ou au moins la catégorie si le tampon est seul sur sa ligne (date perdue à l'extraction) ; une citation, même avec sa
+# catégorie (« … et al., arXiv:1706.03762 [cs.CL], 2017 » dans la bibliographie), n'est pas le tampon d'un préprint
+_STAMP = ARXIV_STAMP.pattern + r"\s*\[[a-z-]+(?:\.[A-Za-z-]+)?\]"
+ARXIV_STAMP_DATED = re.compile(_STAMP + r"\s*\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}", re.I)
+ARXIV_STAMP_ALONE = re.compile(r"^[ \t]*" + _STAMP + r"[ \t]*$", re.I | re.M)
+
+
+def _stamp(text):
+    """Identifiant du tampon d'arXiv dans ce texte, ou None."""
+    found = ARXIV_STAMP_DATED.search(text) or ARXIV_STAMP_ALONE.search(text)
+    return found.group(1) if found else None
+
+
 DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+[^\s\"<>.,;:)\]])")
 LINE_NOISE = re.compile(r"\d{4}|©|doi|arxiv|page|journal|vol\.|issn", re.I)
 FOOTNOTE = re.compile(r"(?<=[^\W\d_.])\d+|[∗*†‡§¶¹²³⁴⁵⁶⁷⁸⁹⁰]+")  # appels de note collés aux noms (« Bismut1 », « Gromov∗ »)
@@ -792,10 +803,9 @@ def arxiv_stamp(data):
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):
             return None
-        found = ARXIV_STAMP_FULL.search("\n".join(_page_text(page) for page in reader.pages[:2]))
+        return _stamp("\n".join(_page_text(page) for page in reader.pages[:2]))
     except Exception:  # fichier illisible : l'import dira pourquoi
         return None
-    return found.group(1) if found else None
 
 
 def import_pdf(data, filename="", check=False):
@@ -900,6 +910,8 @@ def redetect_all():
             if row["source"] != SOURCE or stored.get("metaVersion", 1) >= META_VERSION or (folder / "meta-edited").exists():
                 continue
             paper = db.get_paper(row["id"])
+            if paper is None:  # supprimé entre-temps
+                continue
             found = read_pdf((folder / "paper.pdf").read_bytes(), paper.get("comment") or "")
         except (OSError, ValueError, PdfError):
             continue
@@ -933,9 +945,9 @@ def arxiv_match(paper, api_key=None, get_s2=None):
         pages = json.loads((paper_dir(paper["id"]) / "text.json").read_text(encoding="utf-8"))["pages"][:2]
     except (OSError, ValueError, KeyError):
         pass
-    stamp = ARXIV_STAMP_FULL.search("\n".join(pages))
+    stamp = _stamp("\n".join(pages))
     if stamp:
-        return {"arxivId": stamp.group(1), "title": paper["title"], "via": "stamp"}
+        return {"arxivId": stamp, "title": paper["title"], "via": "stamp"}
     get_s2 = get_s2 or _s2
     fields = {"fields": "externalIds,title"}
     found = None
@@ -969,8 +981,12 @@ def _authorish(piece):
 def _trim(part):
     """Morceau entre deux points : sans les auteurs en tête, ni la revue après (« , J. Math. Phys. 54 »)."""
     pieces = [p.strip() for p in part.split(",") if p.strip()]
+    authors = 0
     while pieces and _authorish(pieces[0]):
         pieces.pop(0)
+        authors += 1
+    if authors and pieces:  # « Gromov, M. Kähler hyperbolicity… » : l'initiale du prénom reste collée au titre
+        pieces[0] = re.sub(r"^(?:[A-Z]\.\s*)+(?=[^\W\d_])", "", pieces[0])
     if not pieces:
         return ""
     kept = [pieces[0]]

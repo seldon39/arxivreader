@@ -106,6 +106,19 @@ class Import(unittest.TestCase):
         self.assertNotIn("u\\72l", again)
         self.assertEqual(clean_stored("<p>simple</p>"), "<p>simple</p>")
 
+    def test_split_keywords_crlf_escape_and_reserved_ids(self):
+        """« posposition:fixedition:fixed » (le retrait en recomposait un), « \\75\\r\\nrl( » (\\r\\n : un seul blanc en
+        CSS) ; à la lecture, un identifiant réservé seul (« id="view" ») suffit à reprendre la page."""
+        from app.sanitize import clean_stored
+        html = ('<article class="ltx_document"><p style="posposition:fixedition:fixed">a</p>'
+                '<p style="background:\\75\r\nrl(http://x.org/i.png)">b</p></article>')
+        for out in (str(sanitize_document(html, "https://arxiv.org/html/2101.00002v1/")[0]), clean_stored(html)):
+            self.assertNotIn("fixed", out)
+            self.assertNotIn("x.org", out)
+        self.assertEqual(clean_stored('<p id="view">x</p>'), "<p>x</p>")
+        self.assertEqual(clean_stored("<p id='toast'>x</p>"), "<p>x</p>")
+        self.assertEqual(clean_stored('<p id="viewer">x</p>'), '<p id="viewer">x</p>')
+
     def test_css_escape_out_of_unicode(self):
         """\\110000 (au-delà d'Unicode) et \\D800 (demi-paire) : U+FFFD, comme le veut CSS ; ni exception ni texte
         impossible à écrire en UTF-8."""

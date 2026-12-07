@@ -30,13 +30,13 @@ class Response:
 
 class Check(unittest.TestCase):
     def setUp(self):
-        crosscheck._works.clear()
+        crosscheck._reset()
         self.records, self.searched, self.handles = {}, {}, {}
         self.calls = []
         patcher = mock.patch("httpx.Client.get", side_effect=self.get)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.addCleanup(crosscheck._works.clear)
+        self.addCleanup(crosscheck._reset)
 
     def get(self, url, params=None, **_):
         self.calls.append((url, params))
@@ -74,7 +74,7 @@ class Check(unittest.TestCase):
         self.assertEqual(found["A"]["doi"], "10.1016/s0079-8169(04)80088-6")
         self.assertEqual(found["A"]["notes"][0], {"kind": "replaced", "old": "10.1002/047134608X.w2447",
                                                    "new": "10.1016/s0079-8169(04)80088-6", "why": "other-work"})
-        crosscheck._works.clear()
+        crosscheck._reset()
         self.searched.clear()  # rien de confirmé : DOI gardé, signalé
         found, _ = crosscheck.check([paper("A", "Random Matrices", 2004, 4526, doi="10.1002/047134608X.w2447")])
         self.assertEqual(found["A"]["doi"], "10.1002/047134608X.w2447")
@@ -100,10 +100,24 @@ class Check(unittest.TestCase):
         self.assertEqual(list(found), ["C"])
         self.assertEqual(found["C"]["notes"][0]["kind"], "other-work")
         # sans identifiant arXiv, deux ans d'écart restent signalés
-        crosscheck._works.clear()
+        crosscheck._reset()
         found, _ = crosscheck.check([paper("A", "Rotating trapped fermions in two dimensions", 2017, 40, doi="10.1103/physreva.99.021602",
                                            authors=("B. Lacroix-A-Chez-Toine", "S. N. Majumdar", "G. Schehr"))])
         self.assertEqual(found["A"]["notes"], [{"kind": "year", "s2": 2017, "openalex": 2019}])
+
+    def test_checks_kept_for_the_session(self):
+        """doi.org et la recherche par titre ne sont pas redemandés à la copie suivante ; DOI avec « # » encodé."""
+        p = paper("A", "Principles of Algebraic Geometry", 1978, 8000, doi="10.9/no#pe", authors=("P. Griffiths", "J. Harris"))
+        first = crosscheck.check([p])
+        calls = len(self.calls)
+        self.assertEqual(crosscheck.check([p]), first)
+        self.assertEqual(len(self.calls), calls)  # fiche (inconnue), doi.org et recherche : rien de redemandé
+        self.assertTrue(any(url.endswith("10.9/no%23pe") for url, _ in self.calls))
+
+    def test_origin_citations_not_compared(self):
+        """Citations à None (celles de l'article d'origine, plafonnées) : pas d'écart de citations."""
+        self.records["10.1/a"] = work("10.1/a", "Random Matrices", 1991, 5000)
+        self.assertEqual(crosscheck.check([paper("A", "Random Matrices", 1991, None, doi="10.1/a")]), ({}, False))
 
     def test_invalid_doi(self):
         found, _ = crosscheck.check([paper("A", "Principles of Algebraic Geometry", 1978, 8000, doi="10.9/nope",

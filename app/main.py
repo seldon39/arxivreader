@@ -1183,7 +1183,7 @@ def reference_arxiv(body: ReferenceLookup):
     text, title, doi = body.text[:2000], body.title[:500], body.doi.strip()[:200]
     try:
         return localpdf.reference_arxiv(text, title, doi, _s2_key())
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):  # réponse d'une autre forme
         return {"arxivId": None, "title": (title or localpdf.guess_title(text))[:300], "author": localpdf.first_author(text)[:100]}
 
 

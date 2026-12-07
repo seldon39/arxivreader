@@ -256,7 +256,7 @@ def preview_files(files, accept=()):
     if report["untrusted"]:
         return report
     for payload in verified:
-        here = None if "library" in payload else _notes_paper_here(payload["paper"])
+        here = None if "library" in payload else _notes_paper_here(payload.get("paper"))
         count = sum(annotations.would_replace(here["id"], item) for item in payload.get("annotations") or []
                     if isinstance(item, dict)) if here else 0
         if count:
@@ -348,10 +348,10 @@ def _version_of_notes(paper, paper_id):
 
 
 def _import_paper(payload, report, images=None):
-    paper_id = _ensure_paper(payload["paper"], report)
+    paper_id = _ensure_paper(payload.get("paper"), report)
     if not paper_id:
         return
-    paper_id = _version_of_notes(payload["paper"], paper_id)
+    paper_id = _version_of_notes(payload.get("paper"), paper_id)
     outcomes, repaired = [], False
     for item in payload.get("annotations") or []:
         outcome = annotations.import_one(paper_id, item)

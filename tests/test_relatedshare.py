@@ -88,13 +88,13 @@ class Text(unittest.TestCase):
         db.DB_PATH, db.LIBRARY = tmp / "test.db", tmp
         db.init()
         relatedshare._abstracts.clear()
-        crosscheck._works.clear()
+        crosscheck._reset()
         self.checking = mock.patch.object(crosscheck, "check", return_value=({}, False))  # contrôle : TestCheck
         self.checking.start()
 
     def tearDown(self):
         self.checking.stop()
-        crosscheck._works.clear()
+        crosscheck._reset()
         db.DB_PATH, db.LIBRARY = self.saved
         relatedshare._abstracts.clear()
 

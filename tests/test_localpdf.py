@@ -552,6 +552,9 @@ class LocalPdf(unittest.TestCase):
         n'en propose pas la version arXiv à la place de l'import."""
         cited = make_pdf(["Journal article", "This extends arXiv:2305.12345 and arXiv:2305.12346v2 by one of us."])
         self.assertIsNone(localpdf.arxiv_stamp(cited))
+        for line in ("[1] A. Vaswani et al., Attention is all you need, arXiv:1706.03762 [cs.CL], 2017.",
+                     "see arXiv:2305.12345 [math.DG]: (a note)"):  # citation avec sa catégorie : pas un tampon
+            self.assertIsNone(localpdf.arxiv_stamp(make_pdf(["Journal article", "References", line])), line)
         checked = self.client.post("/api/papers/pdf?check=1", content=cited, headers={"Content-Type": "application/pdf"}).json()
         self.assertEqual(checked["paper"]["source"], "local-pdf")  # importé directement
         self.assertIsNone(localpdf.arxiv_match(checked["paper"], get_s2=lambda *a: None))
@@ -673,6 +676,8 @@ class LocalPdf(unittest.TestCase):
                          "Toeplitz operators on symplectic manifolds")
         self.assertEqual(localpdf.guess_title("L. Boutet de Monvel and V. Guillemin, The spectral theory of Toeplitz operators, Annals of Math. Studies 99"),
                          "The spectral theory of Toeplitz operators")
+        self.assertEqual(localpdf.guess_title("Gromov, M. Kähler hyperbolicity and L2-Hodge theory. J. Differential Geom. 33 (1991)"),
+                         "Kähler hyperbolicity and L2-Hodge theory")  # initiale du prénom après la virgule
         calls = []
 
         def s2(path, params, api_key=None):

@@ -188,6 +188,8 @@ class Markdown(unittest.TestCase):
         self.assertNotIn("<em>", out)
         self.assertIn('href="http://x/%5Fa%5F/b"', out)
         self.assertIn('<a href="http://x/a" target="_blank"', self.render("[t](http://x/a) et *fin*"))
+        # sans « [texte] » devant : pas un lien, le texte (ici du code) reste tel quel
+        self.assertIn("<code>foo](https://x.org/a_b*c)</code>", self.render("voir `foo](https://x.org/a_b*c)` ici"))
 
 
 if __name__ == "__main__":

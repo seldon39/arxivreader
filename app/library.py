@@ -813,7 +813,7 @@ _pdf_unavailable = {}  # article → instant jusqu'auquel l'échec est redit tou
 
 def ensure_pdf(paper):
     """Chemin du PDF de l'article, téléchargé depuis arXiv s'il manque ; None s'il est introuvable. Appelé par une
-    requête de la page (/pdf, /pages) : un seul essai (30 s au plus, MAINTENANCE §9), hors du verrou de l'article
+    requête de la page (/pdf, /pages) : un seul essai (30 s au plus par étape de connexion ou de lecture, MAINTENANCE §9), hors du verrou de l'article
     (l'import, la mise à jour et les autres pages ne l'attendent pas) ; ArxivUnavailable redit sans nouvel essai
     pendant PDF_RETRY_AFTER."""
     pid = paper["id"]

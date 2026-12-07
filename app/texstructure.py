@@ -95,7 +95,6 @@ def plain(text):
     text = re.sub(r"\\(['`^\"~cv])\s*\{?([A-Za-z])\}?", lambda m: m.group(2) + accents[m.group(1)], text)
     outside = re.split(r"(\$[^$]*\$)", text)
     text = "".join(part if part.startswith("$") else re.sub(r"\\[A-Za-z]+\*?|[{}]", "", part) for part in outside)
-    import unicodedata
     return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip()
 
 
@@ -196,7 +195,6 @@ class Shifts:
         self.size, self.source_size = size, source_size
 
     def _piece(self, pos):
-        import bisect
         return self.pieces[bisect.bisect_right(self.starts, pos) - 1]
 
     def start(self, pos):
@@ -289,7 +287,6 @@ _NO_FILL = {"", "none", "transparent"}
 _UNITS = {"pt": 1, "bp": 1, "": 1, "mm": 2.85, "cm": 28.5, "in": 72.3, "ex": 4.3, "em": 10, "sp": 1 / 65536}
 _SCAN = 200000            # portée d'une déclaration cherchée jusque-là au plus
 _SCAN_BUDGET = 3_000_000  # caractères parcourus en tout pour les portées d'un texte ; au-delà, déclarations ouvertes
-_COMMENT = re.compile(r"(?<!\\)%[^\n]*")
 # jamais exécuté : commentaire, \verb, \lstinline, environnements verbatim (masqués avant de chercher le texte caché)
 _UNEXECUTED = re.compile(r"(?<!\\)%[^\n]*|\\verb\*?([^A-Za-z\s*])[^\n]*?\1"
                          r"|\\lstinline\s*(?:\[[^\]\n]*\])?\s*(?:\{[^{}\n]*\}|([^A-Za-z\s{\[])[^\n]*?\2)"
@@ -354,6 +351,9 @@ def _dead_branches(text):
     for token in re.finditer(r"\\(if[A-Za-z@]*|fi|else)(?![A-Za-z@])", text):
         word = token.group(1)
         if word.startswith("if"):
+            # \iff (symbole), \ifthenelse{…}, \ifbool{…} (etoolbox) : pas des conditionnelles de TeX, sans \fi
+            if word == "iff" or re.match(r"\s*\{", text[token.end():token.end() + 40]):
+                continue
             if not _NAMED.search(text, max(0, token.start() - 60), token.start()):
                 stack.append([token.start(), None])  # \expandafter\ifx… : une vraie conditionnelle
         elif word == "else":
