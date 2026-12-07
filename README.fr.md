@@ -243,7 +243,9 @@ une conversation avec l'IA de votre choix (claude.ai, ChatGPT, Le Chat…) pour 
 principales ou sur les problèmes à l'interface des thèmes. Rien n'est envoyé à une IA par l'application. Le texte contient
 l'article d'origine et son résumé, les thèmes affichés (automatiques ou de l'IA), chaque article (auteurs, année, titre,
 arXiv/DOI, citations, proximité, lien direct, articles les plus liés), les travaux antérieurs et dérivés, puis une
-sélection de 15 articles (20 pour un graphe de 100) avec leur résumé. Sélection : importance d'un article = moitié
+sélection de 15 articles (20 pour un graphe de plus de 40) avec leur résumé et sa source ; le texte dit que les autres
+articles n'ont que leur titre et leurs métadonnées, et qu'un résumé est une annonce des auteurs. Un article sans arXiv ni
+DOI garde son identifiant Semantic Scholar. Sélection : importance d'un article = moitié
 proximité avec l'article d'origine, moitié citations (échelle logarithmique) ; chaque thème reçoit au moins une place,
 puis des places selon son poids (somme de l'importance de ses articles), et donne ses articles les plus importants.
 Résumés pris dans la bibliothèque, sinon sur arXiv, Semantic Scholar, puis OpenAlex (d'après le DOI, pour les articles

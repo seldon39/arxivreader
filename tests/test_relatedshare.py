@@ -101,6 +101,12 @@ class Text(unittest.TestCase):
         self.assertIn("## Travaux antérieurs", text)
         self.assertEqual(text.count("\n### ["), 15)
         self.assertIn("thème : Autour de Bismut 1990", text)  # le petit thème a sa place dans la sélection
+        self.assertIn("seuls le titre et les métadonnées. Un résumé est une annonce des auteurs, pas un énoncé vérifié.", text)
+        self.assertIn("arXiv:2611.39671 · résumé : arXiv", text)                     # source du résumé de l'article d'origine
+        self.assertIn("A. Author et al. (2010) · arXiv:1001.0003 · thème : eta invariants · résumé : arXiv", text)
+        self.assertIn("A. Author et al. (2010) · S2 n4 · thème : eta invariants · résumé : Semantic Scholar", text)
+        self.assertIn("*Paper n0 on $\\eta$-forms*. S2 n0 ·", text)   # ni arXiv ni DOI : identifiant Semantic Scholar
+        self.assertNotIn("S2 n1 ", text)                                # arXiv suffit
 
     def test_english_and_cache(self):
         data = self.build()
@@ -132,7 +138,7 @@ class Text(unittest.TestCase):
         with mock.patch.object(relatedshare, "_from_s2", side_effect=lambda ids, key: {}), \
                 mock.patch("httpx.Client.get", return_value=answer) as get:
             found, failed = relatedshare.abstracts(papers)
-        self.assertEqual(found, {"S1": "We define a stability", "S2": ""})
+        self.assertEqual(found, {"S1": ("We define a stability", "openalex"), "S2": ("", None)})
         self.assertFalse(failed)
         self.assertEqual(get.call_args.kwargs["params"]["filter"], "doi:10.4310/jdg/1090950195")
 
@@ -141,7 +147,7 @@ class Text(unittest.TestCase):
             connection.execute("INSERT INTO papers (id, arxiv_id, version, title, abstract, in_library) VALUES (?, ?, 1, ?, ?, 1)",
                                ("2611.39671", "2611.39671", "Localization formula", "From the library."))
         found, failed = relatedshare.abstracts([{"id": "arXiv:2611.39671", "arxivId": "2611.39671"}])
-        self.assertEqual((found, failed), ({"arXiv:2611.39671": "From the library."}, False))
+        self.assertEqual((found, failed), ({"arXiv:2611.39671": ("From the library.", "library")}, False))
 
     def test_route(self):
         client = TestClient(main.app, base_url=f"http://{main.HOST}:{main.PORT}")

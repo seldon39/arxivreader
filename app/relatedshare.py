@@ -38,7 +38,12 @@ TEXT = {
                   "d'après Semantic Scholar. Proximité d'un article : références communes avec l'article d'origine et "
                   "articles qui les citent ensemble (co-citations), rapportées à la taille des listes, plus un peu pour un "
                   "lien direct (score sans maximum fixe : plus il est grand, plus l'article est proche). Deux articles "
-                  "sont liés quand ils ont au moins trois références communes ou que l'un cite l'autre. {n} articles, répartis en thèmes {themes}. Les résumés de {k} d'entre eux sont joints à la fin."),
+                  "sont liés quand ils ont au moins trois références communes ou que l'un cite l'autre. {n} articles, "
+                  "répartis en thèmes {themes}. Identifiants : arXiv, DOI, sinon Semantic Scholar (S2, "
+                  "semanticscholar.org/paper/<identifiant>)."),
+        "limits": ("Contenu fourni : les résumés de {k} articles, joints à la fin avec leur source, et celui de l'article "
+                   "d'origine ; pour tous les autres articles, seuls le titre et les métadonnées. Un résumé est une annonce "
+                   "des auteurs, pas un énoncé vérifié."),
         "built": " le {date}", "auto": "automatiques (grappes de liens, nommées d'après les titres)",
         "ai": "choisis par l'IA ({model})", "none": "(aucun thème distinct : un seul domaine)",
         "origin": "Article d'origine", "themes": "Articles par thème", "articles": "Articles du graphe",
@@ -54,16 +59,21 @@ TEXT = {
                  "citations (échelle logarithmique), chacune rapportée au maximum du graphe ; chaque thème reçoit des places "
                  "selon son poids (somme de l'importance de ses articles), au moins une par thème, puis ses articles les "
                  "plus importants."),
-        "theme": "thème : {name}", "noabstract": "(résumé non disponible)",
+        "theme": "thème : {name}", "noabstract": "(résumé non disponible)", "source": "résumé : {source}",
+        "sources": {"library": "bibliothèque", "arxiv": "arXiv", "s2": "Semantic Scholar",
+                    "openalex": "OpenAlex, reconstruit d'un index de mots (formules possiblement abîmées)"},
     },
     "en": {
         "title": "Papers related to \"{title}\"",
         "intro": ("Graph of the papers closest to the origin paper below, built by arXivReader{date} from Semantic Scholar. "
                   "Closeness of a paper: references shared with the origin paper and papers citing both (co-citations), "
-                  "relative to the lengths of the lists, plus a little for a direct link (score without a fixed maximum: the "
-                  "higher, the closer). Two papers are linked when they share "
-                  "at least three references or one cites the other. {n} papers, grouped into themes {themes}. The "
-                  "abstracts of {k} of them are given at the end."),
+                  "relative to the lengths of the lists, plus a little for a direct link (score without a fixed maximum: "
+                  "the higher, the closer). Two papers are linked when they share at least three references or one cites "
+                  "the other. {n} papers, grouped into themes {themes}. Identifiers: arXiv, DOI, otherwise Semantic "
+                  "Scholar (S2, semanticscholar.org/paper/<identifier>)."),
+        "limits": ("Content given: the abstracts of {k} papers, at the end with their source, and that of the origin paper; "
+                   "for all the other papers, only the title and the metadata. An abstract is an announcement by the "
+                   "authors, not a checked statement."),
         "built": " on {date}", "auto": "found automatically (link clusters, named from the titles)",
         "ai": "chosen by AI ({model})", "none": "(no distinct theme: a single field)",
         "origin": "Origin paper", "themes": "Papers by theme", "articles": "Papers of the graph",
@@ -78,7 +88,9 @@ TEXT = {
         "rule": ("{k} papers chosen as follows: importance of a paper = half closeness to the origin paper, half citations "
                  "(logarithmic scale), each relative to the maximum in the graph; each theme receives places according to "
                  "its weight (sum of the importance of its papers), at least one per theme, then its most important papers."),
-        "theme": "theme: {name}", "noabstract": "(abstract not available)",
+        "theme": "theme: {name}", "noabstract": "(abstract not available)", "source": "abstract: {source}",
+        "sources": {"library": "library", "arxiv": "arXiv", "s2": "Semantic Scholar",
+                    "openalex": "OpenAlex, rebuilt from a word index (formulas may be damaged)"},
     },
 }
 
@@ -159,39 +171,40 @@ def _from_openalex(dois):
 
 
 def abstracts(papers, api_key=None):
-    """{id: résumé} des articles `papers` ({id, arxivId}) ; "" si aucun n'a été trouvé. Le second élément dit si une
-    source était injoignable (les résumés manquants le sont peut-être pour cela)."""
+    """{id: (résumé, source)} des articles `papers` ({id, arxivId, doi}) ; ("", None) si aucun n'a été trouvé. Source :
+    library, arxiv, s2 ou openalex (texte reconstruit d'un index de mots : formules souvent abîmées, parfois un texte de
+    l'éditeur). Le second élément dit si une source était injoignable (les manquants le sont peut-être pour cela)."""
     with _lock:
         found = {p["id"]: _abstracts[p["id"]] for p in papers if p["id"] in _abstracts}
     wanted = [p for p in papers if p["id"] not in found]
     failed = False
     by_arxiv = {p["arxivId"]: p["id"] for p in wanted if p.get("arxivId")}
     for arxiv_id, text in _from_library(list(by_arxiv)).items():
-        found[by_arxiv.pop(arxiv_id)] = text
+        found[by_arxiv.pop(arxiv_id)] = (text, "library")
     if by_arxiv:
         try:
             for arxiv_id, meta in fetch_latest(list(by_arxiv)).items():
                 if arxiv_id in by_arxiv and _clean(meta.abstract):
-                    found[by_arxiv[arxiv_id]] = _clean(meta.abstract)
+                    found[by_arxiv[arxiv_id]] = (_clean(meta.abstract), "arxiv")
         except Exception:
             failed = True
     rest = [p["id"] for p in wanted if p["id"] not in found and not p["id"].startswith("arXiv:")]
     if rest:
         try:
-            found.update({i: text for i, text in _from_s2(rest, api_key).items() if text})
+            found.update({i: (text, "s2") for i, text in _from_s2(rest, api_key).items() if text})
         except Exception:
             failed = True
     dois = {p["doi"].lower(): p["id"] for p in wanted if p["id"] not in found and p.get("doi")}
     if dois:
         try:
-            found.update({dois[d]: text for d, text in _from_openalex(list(dois)).items() if d in dois and text})
+            found.update({dois[d]: (text, "openalex") for d, text in _from_openalex(list(dois)).items() if d in dois and text})
         except Exception:
             failed = True
     if not failed:  # tous demandés : ceux qui manquent n'en ont pas (gardé aussi, pour ne pas redemander)
-        found.update({p["id"]: "" for p in papers if p["id"] not in found})
+        found.update({p["id"]: ("", None) for p in papers if p["id"] not in found})
     with _lock:
         _abstracts.update(found)
-    return {p["id"]: found.get(p["id"], "") for p in papers}, failed
+    return {p["id"]: found.get(p["id"], ("", None)) for p in papers}, failed
 
 
 def _authors(paper, short=False):
@@ -204,11 +217,15 @@ def _authors(paper, short=False):
 
 
 def _ids(paper):
+    """arXiv et DOI ; sans l'un ni l'autre (livre, article ancien), l'identifiant Semantic Scholar : chaque entrée se
+    retrouve."""
     out = []
     if paper.get("arxivId"):
         out.append(f"arXiv:{paper['arxivId']}")
     if paper.get("doi"):
         out.append(f"DOI {paper['doi']}")
+    if not out and paper.get("id") and not str(paper["id"]).startswith("arXiv:"):
+        out.append(f"S2 {paper['id']}")
     return out
 
 
@@ -260,11 +277,14 @@ def markdown(graph, source="ai", language="fr", api_key=None):
     date = (graph.get("builtAt") or "")[:10]
     kind = w["none"] if not themes else w["ai"].format(model=graph["aiThemes"].get("model") or "?") if ai else w["auto"]
     out = [f"# {w['title'].format(title=_clean(origin.get('title')))}", "",
-           w["intro"].format(date=w["built"].format(date=date) if date else "", n=len(nodes), themes=kind, k=len(chosen)), "",
-           f"## {w['origin']}", "",
-           f"**{_clean(origin.get('title'))}** — {_authors(origin)} ({origin.get('year') or '?'}). " + " · ".join(_ids(origin)), ""]
-    if texts.get(origin["id"]):
-        out += [_quote(texts[origin["id"]]), ""]
+           w["intro"].format(date=w["built"].format(date=date) if date else "", n=len(nodes), themes=kind), "",
+           w["limits"].format(k=len(chosen)), "",
+           f"## {w['origin']}", ""]
+    text, source = texts[origin["id"]]
+    out += [f"**{_clean(origin.get('title'))}** — {_authors(origin)} ({origin.get('year') or '?'}). "
+            + " · ".join([*_ids(origin), *([w["source"].format(source=w["sources"][source])] if text else [])]), ""]
+    if text:
+        out += [_quote(text), ""]
 
     if themes:
         out += [f"## {w['themes']}", ""]
@@ -298,8 +318,11 @@ def markdown(graph, source="ai", language="fr", api_key=None):
         facts = [f"{_authors(n, True)} ({n.get('year') or '?'})", *_ids(n)]
         if themes and rank is not None and rank < len(themes):
             facts.append(w["theme"].format(name=name(themes[rank])))
-        out += [f"### [{key[i]}] {_clean(n.get('title'))}", "", " · ".join(facts), "", _quote(texts.get(i) or w["noabstract"]), ""]
+        text, source = texts[i]
+        if text:
+            facts.append(w["source"].format(source=w["sources"][source]))
+        out += [f"### [{key[i]}] {_clean(n.get('title'))}", "", " · ".join(facts), "", _quote(text or w["noabstract"]), ""]
 
-    missing = sum(1 for i in chosen if not texts.get(i))
+    missing = sum(1 for i in chosen if not texts[i][0])
     return {"text": "\n".join(out).rstrip() + "\n", "count": len(nodes), "abstracts": len(chosen) - missing, "missing": missing,
             "failed": failed}

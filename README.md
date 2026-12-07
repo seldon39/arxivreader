@@ -230,7 +230,9 @@ conversation with the AI of your choice (claude.ai, ChatGPT, Le Chat…) and ask
 problems at the interface of the themes. The application sends nothing to an AI. The text holds the origin paper and
 its abstract, the themes shown (automatic or the AI's), each paper (authors, year, title, arXiv/DOI, citations,
 closeness, direct link, most linked papers), the prior and derivative works, then a selection of 15 papers (20 for a
-graph of 100) with their abstracts. Selection: importance of a paper = half closeness to the origin paper, half
+graph of more than 40) with their abstracts and the source of each; the text says that the other papers come with
+their title and metadata only, and that an abstract is an announcement by the authors. A paper without arXiv id or DOI
+keeps its Semantic Scholar identifier. Selection: importance of a paper = half closeness to the origin paper, half
 citations (logarithmic scale); each theme gets at least one place, then places according to its weight (sum of the
 importance of its papers), and gives its most important papers. Abstracts come from the library, else arXiv, Semantic
 Scholar, then OpenAlex (by DOI, for older journal papers).
