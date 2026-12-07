@@ -1,0 +1,26 @@
+app/relatedshare.py
+  s_a838f9eccd6db6::t_9264be8a702d11 9-11,23,61,91,104-112,114-115,118,121,264-265
+README.fr.md
+  s_a838f9eccd6db6::t_9264be8a702d11 249-250
+README.md
+  s_a838f9eccd6db6::t_9264be8a702d11 236-237
+tests/test_relatedshare.py
+  s_a838f9eccd6db6::t_9264be8a702d11 36-44
+  s_a838f9eccd6db6::t_07db8e4c860bb8 115-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bc79f5b7c992387e787234b74a48834505664639",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
