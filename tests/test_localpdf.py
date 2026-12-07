@@ -253,7 +253,8 @@ class InvisiblePdfText(unittest.TestCase):
     def test_state_of_each_show(self):
         """Couleur changée entre deux affichages d'un même bloc de texte : chacun jugé avec la sienne."""
         start = "BT /F1 12 Tf 72 700 Td "
-        self.assertEqual(self.page(start + "(Line one) Tj 0 -14 Td 1 g (HIDDEN) Tj 0 g ET"), ("Line one\n", 1))
+        text, count = self.page(start + "(Line one) Tj 0 -14 Td 1 g (HIDDEN) Tj 0 g ET")
+        self.assertEqual((text.rstrip("\n"), count), ("Line one", 1))  # retour à la ligne final : selon la version de pypdf
         self.assertEqual(self.page(start + "(Body text) Tj 1 g ( white tail) Tj ET"), ("Body text", 1))
         page, count = self.page(start + "(Some data here) Tj ET 1 g BT /F1 12 Tf 72 680 Td (at) Tj ET")
         self.assertIn("Some data here", page)

@@ -350,6 +350,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   each page (`localpdf.read_pdf`), the arXiv stamp, `latexml._pdf_size` and the placement of the pages
   (`texstructure.locate_pages`). pypdf 7.0 (1.11.27): only change, a space around subscripts and superscripts
   ("H 2 p" instead of "H 2p"); stamps, sizes and pages identical.
+  pypdf 7.3 (07/12/2026, 9 imported PDFs compared with 7.0.1): better word spacing ("SPACE" instead of "SP ACE",
+  "of rigidity" instead of "ofrigidity"), titles, authors and stamps identical (one title improved); no trailing
+  newline after the last text shown on a page.
 - Mac: the environment is in `.venv.nosync` (iCloud ignores names ending in `.nosync`), `.venv` is only a link;
   `./arxivreader` creates it this way (Linux: ordinary `.venv`). Reason: Documents is synchronised by iCloud, which
   recreated, in a rebuilt or updated `.venv`, the old versions of files as copies "name 2.py", "claude 3"
