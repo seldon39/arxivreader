@@ -24,11 +24,9 @@ import time
 
 import httpx
 
-from . import db, s2
-from .config import USER_AGENT
+from . import crosscheck, db, s2
 from .arxiv import fetch_latest, with_retry
 
-OPENALEX = "https://api.openalex.org/works"
 SMALL, LARGE = 15, 20  # articles avec résumé : 15 pour un graphe de 40 articles au plus, 20 au-delà
 _abstracts = {}        # identifiant (S2 ou « arXiv:… ») → résumé, ou "" (aucun) : la session durant
 _lock = threading.Lock()
@@ -61,6 +59,19 @@ TEXT = {
                  "citations par an depuis sa parution (échelle logarithmique), chacune rapportée au maximum du graphe ; chaque thème reçoit des places "
                  "selon son poids (somme de l'importance de ses articles), au moins une par thème, puis ses articles les "
                  "plus importants."),
+        "checked": ("Chaque article qui a un DOI ou un identifiant arXiv a été comparé à sa fiche OpenAlex : les écarts "
+                    "forts (année, nombre d'auteurs, citations, DOI attribué à une autre œuvre) sont signalés tels quels "
+                    "(« écart OpenAlex »), sans correction ; seul un DOI introuvable ou attribué à une autre œuvre est "
+                    "remplacé, quand OpenAlex en confirme un autre, et c'est indiqué."),
+        "unchecked": "Comparaison avec OpenAlex impossible (service injoignable) : aucune fiche n'a été contrôlée.",
+        "notes": {"citations": "écart OpenAlex : {s2} citations selon Semantic Scholar, {openalex} selon OpenAlex",
+                  "year": "écart OpenAlex : année {s2} selon Semantic Scholar, {openalex} selon OpenAlex",
+                  "authors": "écart OpenAlex : {s2} auteurs selon Semantic Scholar, {openalex} selon OpenAlex",
+                  "other-work": "DOI douteux : OpenAlex l'attribue à « {title} »",
+                  "invalid": "DOI introuvable sur doi.org",
+                  "replaced": "DOI corrigé : Semantic Scholar donnait {old} ({why}), OpenAlex confirme celui-ci"},
+        "why": {"invalid": "introuvable sur doi.org", "other-work": "attribué à une autre œuvre par OpenAlex"},
+        "pinned": "épinglé par le lecteur", "pins": " Les articles épinglés par le lecteur ({n}) sont inclus d'office.",
         "theme": "thème : {name}", "noabstract": "(résumé non disponible)", "source": "résumé : {source}",
         "sources": {"library": "bibliothèque", "arxiv": "arXiv", "s2": "Semantic Scholar",
                     "openalex": "OpenAlex, reconstruit d'un index de mots (formules possiblement abîmées)"},
@@ -90,6 +101,19 @@ TEXT = {
         "rule": ("{k} papers chosen as follows: importance of a paper = half closeness to the origin paper, half citations "
                  "per year since publication (logarithmic scale), each relative to the maximum in the graph; each theme receives places according to "
                  "its weight (sum of the importance of its papers), at least one per theme, then its most important papers."),
+        "checked": ("Every paper with a DOI or an arXiv identifier was compared with its OpenAlex record: strong "
+                    "differences (year, number of authors, citations, DOI given to another work) are reported as they "
+                    "are (\"OpenAlex difference\"), not corrected; only a DOI that cannot be found or belongs to another "
+                    "work is replaced, when OpenAlex confirms another one, and this is said."),
+        "unchecked": "Comparison with OpenAlex impossible (service unreachable): no record was checked.",
+        "notes": {"citations": "OpenAlex difference: {s2} citations according to Semantic Scholar, {openalex} according to OpenAlex",
+                  "year": "OpenAlex difference: year {s2} according to Semantic Scholar, {openalex} according to OpenAlex",
+                  "authors": "OpenAlex difference: {s2} authors according to Semantic Scholar, {openalex} according to OpenAlex",
+                  "other-work": "doubtful DOI: OpenAlex gives it to \"{title}\"",
+                  "invalid": "DOI not found at doi.org",
+                  "replaced": "DOI corrected: Semantic Scholar gave {old} ({why}), OpenAlex confirms this one"},
+        "why": {"invalid": "not found at doi.org", "other-work": "given to another work by OpenAlex"},
+        "pinned": "pinned by the reader", "pins": " The papers pinned by the reader ({n}) are always included.",
         "theme": "theme: {name}", "noabstract": "(abstract not available)", "source": "abstract: {source}",
         "sources": {"library": "library", "arxiv": "arXiv", "s2": "Semantic Scholar",
                     "openalex": "OpenAlex, rebuilt from a word index (formulas may be damaged)"},
@@ -115,20 +139,23 @@ def importance(nodes, year=None):
     return {n["id"]: 0.5 * (n.get("score") or 0) / top_score + 0.5 * rate(n) / top_rate for n in nodes}
 
 
-def select(nodes, themes, theme_of, count, year=None):
+def select(nodes, themes, theme_of, count, year=None, pinned=()):
     """Articles avec résumé (ids, dans l'ordre du graphe). `themes` : thèmes affichés ({others}…), `theme_of` : {id:
-    rang du thème}. Un article sans thème (graphe d'un seul domaine) compte comme d'un même groupe."""
+    rang du thème}. Un article sans thème (graphe d'un seul domaine) compte comme d'un même groupe. `pinned` :
+    articles épinglés par le lecteur, toujours inclus (en tête de leur thème, dont ils prennent les places ; s'ils sont
+    plus nombreux que `count`, la sélection les prend tous)."""
     weight = importance(nodes, year)
+    pinned = {i for i in pinned if i in weight}
     groups = {}
     for n in nodes:
         groups.setdefault(theme_of.get(n["id"]), []).append(n["id"])
     for members in groups.values():
-        members.sort(key=lambda i: -weight[i])
+        members.sort(key=lambda i: (i not in pinned, -weight[i]))
     total = {g: sum(weight[i] for i in members) for g, members in groups.items()}
     real = lambda g: g is not None and g < len(themes) and not themes[g].get("others")  # noqa: E731
-    seats = dict.fromkeys(groups, 0)
-    left = min(count, len(nodes))
-    for g in sorted((g for g in groups if real(g)), key=lambda g: -total[g]):  # une place par vrai thème d'abord
+    seats = {g: sum(1 for i in members if i in pinned) for g, members in groups.items()}
+    left = max(0, min(count, len(nodes)) - len(pinned))
+    for g in sorted((g for g in groups if real(g) and not seats[g]), key=lambda g: -total[g]):  # une place par vrai thème d'abord
         if left:
             seats[g], left = 1, left - 1
     while left:
@@ -160,23 +187,9 @@ def _from_s2(ids, api_key):
 
 
 def _from_openalex(dois):
-    """{doi en minuscules: résumé} d'après OpenAlex (index inversé des mots remis en ordre), en une requête (50 DOI)."""
-    wanted = [d for d in dict.fromkeys(d.lower() for d in dois) if "|" not in d and "," not in d][:50]
-    if not wanted:
-        return {}
-    with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30) as client:
-        response = with_retry(lambda: client.get(OPENALEX, params={"filter": "doi:" + "|".join(wanted), "per-page": 50,
-                                                                    "select": "doi,abstract_inverted_index"}), retry_on=(429, 503, 504))
-        response.raise_for_status()
-        results = response.json().get("results") or []
-    found = {}
-    for work in results:
-        index = work.get("abstract_inverted_index") if isinstance(work, dict) else None
-        doi = str(work.get("doi") or "").lower().removeprefix("https://doi.org/") if isinstance(work, dict) else ""
-        if doi and isinstance(index, dict):
-            words = sorted((p, word) for word, places in index.items() for p in places if isinstance(p, int))
-            found[doi] = _clean(" ".join(word for _, word in words))
-    return found
+    """{doi en minuscules: résumé} d'après OpenAlex (index inversé des mots remis en ordre ; fiches partagées avec le
+    contrôle des articles, crosscheck.py)."""
+    return {d: crosscheck.abstract_of(work) for d, work in crosscheck.works(dois).items() if work}
 
 
 def abstracts(papers, api_key=None):
@@ -242,9 +255,10 @@ def _quote(text):
     return "> " + text
 
 
-def markdown(graph, source="ai", language="fr", api_key=None):
-    """{text, count, abstracts, missing, failed} : le graphe (annoté par related.annotate) mis en Markdown. `source` :
-    thèmes de l'IA (« ai », s'il y en a) ou automatiques (« auto »), comme la page les montre."""
+def markdown(graph, source="ai", language="fr", api_key=None, pinned=()):
+    """{text, count, abstracts, missing, failed, flagged} : le graphe (annoté par related.annotate) mis en Markdown.
+    `source` : thèmes de l'IA (« ai », s'il y en a) ou automatiques (« auto »), comme la page les montre ; `pinned` :
+    articles épinglés par le lecteur (toujours dans la sélection) ; `flagged` : articles signalés par le contrôle."""
     w = TEXT.get(language, TEXT["en"])
     nodes = graph.get("nodes") or []
     origin = graph["origin"]
@@ -262,8 +276,18 @@ def markdown(graph, source="ai", language="fr", api_key=None):
 
     count = min(LARGE if len(nodes) > 40 else SMALL, len(nodes))
     built = str(graph.get("builtAt") or "")[:4]
-    chosen = select(nodes, themes, theme_of, count, int(built) if built.isdigit() else None)
-    texts, failed = abstracts([origin, *(by_id[i] for i in chosen)], api_key)
+    pinned = [i for i in pinned if i in by_id]
+    chosen = select(nodes, themes, theme_of, count, int(built) if built.isdigit() else None, pinned)
+    listed = [origin, *nodes, *(graph.get("prior") or []), *(graph.get("derivative") or [])]
+    checks, unchecked = crosscheck.check(listed)
+    texts, failed = abstracts([{**p, "doi": checks[p["id"]]["doi"]} if p["id"] in checks else p
+                               for p in (origin, *(by_id[i] for i in chosen))], api_key)  # DOI corrigé : son résumé
+
+    def ids(p):
+        return _ids({**p, "doi": checks[p["id"]]["doi"]} if p["id"] in checks else p)
+
+    def notes(p):
+        return [w["notes"][x["kind"]].format(**{**x, "why": w["why"].get(x.get("why"), "")}) for x in checks.get(p["id"], {}).get("notes", [])]
 
     links = {}
     for a, b, strength, *_ in sorted(graph.get("edges") or [], key=lambda e: -(e[2] or 0)):
@@ -272,7 +296,7 @@ def markdown(graph, source="ai", language="fr", api_key=None):
             links.setdefault(b, []).append(a)
 
     def line(n):
-        facts = [*_ids(n), w["citations"].format(n=n.get("citations") or 0), w["closeness"].format(score=n.get("score") or 0)]
+        facts = [*ids(n), w["citations"].format(n=n.get("citations") or 0), w["closeness"].format(score=n.get("score") or 0)]
         if n.get("rel") == "ref":
             facts.append(w["cites"])
         elif n.get("rel") == "cite":
@@ -282,17 +306,18 @@ def markdown(graph, source="ai", language="fr", api_key=None):
             facts.append(w["linked"].format(keys=", ".join(key[x] for x in near)))
         if n.get("libraryId"):
             facts.append(w["library"])
+        facts += notes(n)
         return f"- **[{key[n['id']]}]** {_authors(n, True)} ({n.get('year') or '?'}). *{_clean(n.get('title'))}*. " + " · ".join(facts)
 
     date = (graph.get("builtAt") or "")[:10]
     kind = w["none"] if not themes else w["ai"].format(model=graph["aiThemes"].get("model") or "?") if ai else w["auto"]
     out = [f"# {w['title'].format(title=_clean(origin.get('title')))}", "",
            w["intro"].format(date=w["built"].format(date=date) if date else "", n=len(nodes), themes=kind), "",
-           w["limits"].format(k=len(chosen)), "",
+           w["limits"].format(k=len(chosen)), "", w["unchecked"] if unchecked else w["checked"], "",
            f"## {w['origin']}", ""]
     text, source = texts[origin["id"]]
     out += [f"**{_clean(origin.get('title'))}** — {_authors(origin)} ({origin.get('year') or '?'}). "
-            + " · ".join([*_ids(origin), *([w["source"].format(source=w["sources"][source])] if text else [])]), ""]
+            + " · ".join([*ids(origin), *([w["source"].format(source=w["sources"][source])] if text else []), *notes(origin)]), ""]
     if text:
         out += [_quote(text), ""]
 
@@ -317,17 +342,19 @@ def markdown(graph, source="ai", language="fr", api_key=None):
         if items:
             out += [f"## {w[label]}", ""]
             for p in items:
-                facts = [*_ids(p), w["citations"].format(n=p.get("citations") or 0), w[how].format(n=len(p.get("links") or []))]
+                facts = [*ids(p), w["citations"].format(n=p.get("citations") or 0), w[how].format(n=len(p.get("links") or [])), *notes(p)]
                 out.append(f"- {_authors(p, True)} ({p.get('year') or '?'}). *{_clean(p.get('title'))}*. " + " · ".join(facts))
             out.append("")
 
-    out += [f"## {w['selection']}", "", w["rule"].format(k=len(chosen)), ""]
+    out += [f"## {w['selection']}", "", w["rule"].format(k=len(chosen)) + (w["pins"].format(n=len(pinned)) if pinned else ""), ""]
     for i in chosen:
         n = by_id[i]
         rank = theme_of.get(i)
-        facts = [f"{_authors(n, True)} ({n.get('year') or '?'})", *_ids(n)]
+        facts = [f"{_authors(n, True)} ({n.get('year') or '?'})", *ids(n)]
         if themes and rank is not None and rank < len(themes):
             facts.append(w["theme"].format(name=name(themes[rank])))
+        if i in pinned:
+            facts.append(w["pinned"])
         text, source = texts[i]
         if text:
             facts.append(w["source"].format(source=w["sources"][source]))
@@ -335,4 +362,4 @@ def markdown(graph, source="ai", language="fr", api_key=None):
 
     missing = sum(1 for i in chosen if not texts[i][0])
     return {"text": "\n".join(out).rstrip() + "\n", "count": len(nodes), "abstracts": len(chosen) - missing, "missing": missing,
-            "failed": failed}
+            "failed": failed, "flagged": sum(1 for c in checks.values() if c["notes"]), "unchecked": unchecked}

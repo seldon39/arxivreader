@@ -8,7 +8,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from app import db, main, related, relatedshare
+from app import crosscheck, db, main, related, relatedshare
 from app.arxiv import Metadata
 
 
@@ -53,6 +53,18 @@ class Selection(unittest.TestCase):
         self.assertEqual(sum(c.startswith("b") for c in chosen), 5)  # le reste au thème le plus lourd
         self.assertEqual(chosen[:5], [f"b{i}" for i in range(5)])    # ses plus importants, dans l'ordre du graphe
 
+    def test_pinned_always_included(self):
+        themes = [{"name": "big", "others": False}, {"name": "small", "others": False}]
+        nodes = [node(f"b{i}", 30 - i, 100, 0) for i in range(10)] + [node("s0", 2, 1, 1), node("s1", 1, 1, 1)]
+        theme_of = {n["id"]: n["theme"] for n in nodes}
+        chosen = relatedshare.select(nodes, themes, theme_of, 4, pinned=["b9", "s1"])
+        self.assertEqual(len(chosen), 4)
+        self.assertIn("b9", chosen)                    # le moins important du gros thème, épinglé
+        self.assertIn("s1", chosen)                    # épinglé : le petit thème a déjà sa place, s0 n'en prend pas
+        self.assertNotIn("s0", chosen)
+        self.assertEqual(sorted(relatedshare.select(nodes, themes, theme_of, 2, pinned=["b5", "b6", "b7"])), ["b5", "b6", "b7"])
+        self.assertEqual(len(relatedshare.select(nodes, themes, theme_of, 4, pinned=["unknown"])), 4)
+
     def test_quota_capped_by_theme_size_and_graph_size(self):
         themes = [{"name": "a", "others": False}, {"name": "b", "others": False}]
         nodes = [node("a0", 10, 10, 0), node("b0", 5, 5, 1), node("b1", 4, 4, 1)]
@@ -76,8 +88,13 @@ class Text(unittest.TestCase):
         db.DB_PATH, db.LIBRARY = tmp / "test.db", tmp
         db.init()
         relatedshare._abstracts.clear()
+        crosscheck._works.clear()
+        self.checking = mock.patch.object(crosscheck, "check", return_value=({}, False))  # contrôle : TestCheck
+        self.checking.start()
 
     def tearDown(self):
+        self.checking.stop()
+        crosscheck._works.clear()
         db.DB_PATH, db.LIBRARY = self.saved
         relatedshare._abstracts.clear()
 
@@ -116,6 +133,27 @@ class Text(unittest.TestCase):
         self.assertRegex(text, r"\nA\. Author et al\. \(2010\) · S2 n\d+ · thème : [^·]+ · résumé : Semantic Scholar\n")
         self.assertIn("*Paper n0 on $\\eta$-forms*. S2 n0 ·", text)   # ni arXiv ni DOI : identifiant Semantic Scholar
         self.assertNotIn("S2 n1 ", text)                                # arXiv suffit
+
+    def test_checks_and_pins_in_text(self):
+        data = self.build()
+        checks = {"n0": {"notes": [{"kind": "citations", "s2": 4526, "openalex": 1}], "doi": None},
+                  "n3": {"notes": [{"kind": "replaced", "old": "10.1/bad", "new": "10.1/good", "why": "invalid"}], "doi": "10.1/good"}}
+        self.checking.stop()
+        with mock.patch.object(crosscheck, "check", return_value=(checks, False)), \
+                mock.patch.object(relatedshare, "fetch_latest", side_effect=self.latest), \
+                mock.patch.object(relatedshare, "_from_s2", side_effect=lambda ids, key: {}), \
+                mock.patch.object(relatedshare, "_from_openalex", side_effect=lambda dois: {}):
+            out = relatedshare.markdown(data, "auto", "fr", pinned=["n39"])
+        self.checking.start()
+        text = out["text"]
+        self.assertEqual(out["flagged"], 2)
+        self.assertIn("écart OpenAlex : 4526 citations selon Semantic Scholar, 1 selon OpenAlex", text)
+        self.assertIn("arXiv:1001.0003 · DOI 10.1/good ·", text)
+        self.assertIn("DOI corrigé : Semantic Scholar donnait 10.1/bad (introuvable sur doi.org), OpenAlex confirme celui-ci", text)
+        self.assertIn("### [p40] Paper n39", text)
+        self.assertIn("épinglé par le lecteur", text)
+        self.assertIn("Les articles épinglés par le lecteur (1) sont inclus d'office.", text)
+        self.assertIn("comparé à sa fiche OpenAlex", text)
 
     def test_english_and_cache(self):
         data = self.build()

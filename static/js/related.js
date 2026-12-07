@@ -20,6 +20,10 @@ const state = { query: "", graph: null, selected: null, tab: "graph", pending: n
 // des thèmes affichés (automatiques ou de l'IA) et l'état plié de la légende des thèmes
 function savedColor() { try { return localStorage.getItem("related.color") === "year" ? "year" : "theme"; } catch { return "theme"; } }
 function saveColor(color) { try { localStorage.setItem("related.color", color); } catch { /* stockage indisponible */ } }
+// Articles épinglés pour « Copier pour une IA » (toujours dans la sélection avec résumés), par graphe : préférence de
+// ce lecteur, gardée dans le navigateur
+function savedPins(arxivId) { try { const v = JSON.parse(localStorage.getItem(`related.pins.${arxivId}`) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } }
+function savePins(arxivId, pins) { try { if (pins.length) localStorage.setItem(`related.pins.${arxivId}`, JSON.stringify(pins)); else localStorage.removeItem(`related.pins.${arxivId}`); } catch { /* stockage indisponible */ } }
 function savedSource() { try { return localStorage.getItem("related.themes") === "auto" ? "auto" : "ai"; } catch { return "ai"; } }
 function saveSource(source) { try { localStorage.setItem("related.themes", source); } catch { /* stockage indisponible */ } }
 function savedFolded() { try { return localStorage.getItem("related.themesFolded") === "1"; } catch { return false; } }
@@ -193,7 +197,8 @@ export async function renderRelated(root, arxivFromRoute = null) {
         tn("related.count", graph.nodes.length)].filter(Boolean).join(" · ")),
       h("span", { class: "spacer" }),
       graph.builtAt && graph.nodes.length ? h("button", { class: "link-button small", type: "button", title: t("related.share.hint"),
-        onclick: () => shareGraph(o.arxivId, graph.aiThemes && state.source === "ai" ? "ai" : "auto") }, t("related.share")) : "",
+        onclick: () => shareGraph(o.arxivId, graph.aiThemes && state.source === "ai" ? "ai" : "auto",
+          savedPins(o.arxivId).filter((id) => graph.nodes.some((n) => n.id === id))) }, t("related.share")) : "",
       h("button", { class: "link-button small", type: "button", title: t("related.rebuildHint", { date: (graph.builtAt || "").slice(0, 10) }),
         onclick: () => load(o.arxivId, true) }, t("related.rebuild")));
     if (!graph.nodes.length) {
@@ -246,7 +251,8 @@ export async function renderRelated(root, arxivFromRoute = null) {
         const item = h("div", { class: `related-item${n.id === state.selected ? " on" : ""}`, dataset: { id: n.id }, onclick: () => select(n.id),
           tabindex: n.arxivId ? null : 0, onkeydown: (e) => { if (!n.arxivId && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(n.id); } } }, title,
           h("span", { class: "muted small" }, [authorLine(n.authors), n.year, tn("related.citations", n.citations), relation(n)].filter(Boolean).join(" · "),
-            n.libraryId ? h("span", { class: "related-in-library" }, ` · ${t("related.inLibrary")}`) : ""));
+            n.libraryId ? h("span", { class: "related-in-library" }, ` · ${t("related.inLibrary")}`) : "",
+            savedPins(graph.origin.arxivId).includes(n.id) ? h("span", { class: "related-pinned" }, ` · ${t("related.pinned")}`) : ""));
         // glissé (par son titre) sur un dossier de la bibliothèque, comme les cartes du feed
         return draggablePaper(item, { arxivId: n.arxivId, paperId: n.libraryId, title: n.title });
       };
@@ -265,6 +271,17 @@ export async function renderRelated(root, arxivFromRoute = null) {
       marks();
       typesetTex([list]);
     }
+    // épingle (articles du graphe seulement : la sélection avec résumés se fait parmi eux)
+    function pinButton(n) {
+      if (!graph.nodes.some((x) => x.id === n.id)) return [];
+      const pins = savedPins(graph.origin.arxivId), on = pins.includes(n.id);
+      return [h("button", { class: "button small-button related-pin", type: "button", "aria-pressed": String(on), title: t("related.pin.hint"),
+        onclick: () => {
+          savePins(graph.origin.arxivId, on ? pins.filter((x) => x !== n.id) : [...pins, n.id]);
+          drawList();
+          drawDetail();
+        } }, t(on ? "related.unpin" : "related.pin"))];
+    }
     function drawDetail() {
       const n = chosen();
       if (!n) { // rien de choisi : une invitation, sans panneau vide
@@ -277,7 +294,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
           n.links ? relation(n) : t("related.closeness", { shared: n.coupling, cocited: n.cocited })].filter(Boolean).join(" · ")),
         graph.shown.length && n.shown != null ? h("p", { class: "small related-theme-line" }, h("i", { style: `background: ${themeColor(graph, n.shown)}` }),
           t("related.theme.line", { name: themeName(graph.shown[n.shown]) })) : "",
-        h("div", { class: "related-actions" }, ...actions(n, () => { drawList(); drawDetail(); highlight(); })));
+        h("div", { class: "related-actions" }, ...actions(n, () => { drawList(); drawDetail(); highlight(); }), ...pinButton(n)));
       if (!mounted) return;
       typesetTex([detail]);
     }
@@ -548,12 +565,13 @@ const DETAIL_ROOM = 190;
 // « Copier pour une IA » : le graphe gardé, mis en Markdown par le serveur (thèmes affichés, articles, sélection avec
 // résumés : app/relatedshare.py), va dans le presse-papiers ; rien n'est envoyé à une IA. WebKit n'accepte l'écriture
 // qu'à la suite du clic : la réponse est passée à ClipboardItem sous forme de promesse, sans l'attendre avant
-async function shareGraph(arxivId, source) {
+async function shareGraph(arxivId, source, pins) {
   toast(t("related.share.busy"), { duration: 30000 }); // remplacé par le message suivant (attente possible de Semantic Scholar)
-  const answer = api.relatedShare(arxivId, source, getLanguage());
+  const answer = api.relatedShare(arxivId, source, getLanguage(), pins);
   answer.catch(() => {}); // l'erreur est traitée plus bas
   const done = (data) => toast(t(!data.missing ? "related.share.done" : data.failed ? "related.share.failed" : "related.share.partial",
-    { n: data.count, k: data.abstracts, missing: data.missing }), { duration: 8000 });
+    { n: data.count, k: data.abstracts, missing: data.missing })
+    + (data.unchecked ? ` ${t("related.share.unchecked")}` : data.flagged ? ` ${tn("related.share.flagged", data.flagged)}` : ""), { duration: 10000 });
   try {
     if (window.ClipboardItem && navigator.clipboard?.write) {
       await navigator.clipboard.write([new ClipboardItem({ "text/plain": answer.then((data) => new Blob([data.text], { type: "text/plain" })) })]);

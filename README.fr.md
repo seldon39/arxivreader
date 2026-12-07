@@ -216,7 +216,10 @@ article (100 avec une clé d'API Semantic Scholar, 40 sans ; un graphe gardé d'
 l'ouverture), choisi par son lien arXiv, dans la bibliothèque (menu, ou bouton ⊙ de chaque carte), ou glissé dans le
 cadre. Candidats : ses références, les articles qui le citent et ceux que ces voisins citent souvent (Semantic
 Scholar) ; proximité : références communes et articles qui les citent ensemble, rapportées à la taille des
-listes (un classique cité partout n'écrase pas un travail proche). Onglets : le graphe, les travaux antérieurs
+listes (un classique cité partout n'écrase pas un travail proche). Avant le calcul, les fiches d'un même article
+sont réunies : même identifiant arXiv, ou même DOI (casse ignorée) avec des années voisines et des titres ou des
+auteurs concordants, quelle que soit l'année ; les noms d'un auteur sont ramenés à une seule forme d'après son
+identifiant Semantic Scholar, en alphabet latin quand l'une des fiches en a une. Onglets : le graphe, les travaux antérieurs
 (les plus cités par les articles du graphe : souvent les travaux fondateurs) et les travaux dérivés (ceux qui
 citent le plus d'articles du graphe : synthèses, travaux récents) ; en choisir un fait ressortir les articles
 du graphe qui lui sont liés. Graphe : plus deux articles
@@ -250,7 +253,12 @@ proximité avec l'article d'origine, moitié citations par an depuis la parution
 article récent déjà cité passe devant un classique que l'IA connaît sans doute) ; chaque thème reçoit au moins une place,
 puis des places selon son poids (somme de l'importance de ses articles), et donne ses articles les plus importants.
 Résumés pris dans la bibliothèque, sinon sur arXiv, Semantic Scholar, puis OpenAlex (d'après le DOI, pour les articles
-anciens publiés en revue).
+anciens publiés en revue). Chaque article qui a un DOI ou un identifiant arXiv est comparé à sa fiche d'OpenAlex (par
+lots de 50 DOI) : les écarts forts (année, nombre d'auteurs, citations, DOI d'une autre œuvre) sont signalés tels quels
+dans le texte, jamais corrigés en silence ; un DOI inconnu de doi.org ou attribué à une autre œuvre n'est remplacé que
+si OpenAlex en confirme un autre (même titre ou mêmes auteurs), et le texte le dit ; le message de confirmation donne
+le nombre d'articles signalés. Dans le panneau d'un article du graphe, « Épingler pour la copie IA » l'inclut toujours,
+avec son résumé, dans la sélection (épingles gardées par graphe sur cet ordinateur).
 
 ## Dossiers
 
@@ -766,7 +774,7 @@ mais n'a pas été essayée avec un vrai compte.
   l'application, dans `library/` depuis le code source. Ailleurs, seulement ce que vous demandez : notes
   exportées (dossier Téléchargements) et, si vous activez la vérification hebdomadaire, son journal
   (`~/Library/Logs`) et sa tâche (`~/Library/LaunchAgents`).
-- Connexions sortantes : arXiv (articles, nouveautés, nouvelles versions), OpenAlex (résumés d'articles cités par DOI, pour « Copier pour une IA »), Semantic Scholar (recommandations,
+- Connexions sortantes : arXiv (articles, nouveautés, nouvelles versions), OpenAlex (résumés et fiches d'articles par DOI, pour « Copier pour une IA »), doi.org (existence d'un DOI, même fonction), Semantic Scholar (recommandations,
   papiers liés, version arXiv d'une référence pour « Chercher sur arXiv »), zbMATH (recherche de citations, quand le
   lien zbMATH d'une référence est survolé ou atteint au clavier), GitHub (une fois par jour, numéro de la dernière
   version ; désactivable), l'assistant IA choisi, Zotero si une clé est donnée ; `./arxivreader check` appelle aussi

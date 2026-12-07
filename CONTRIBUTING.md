@@ -135,7 +135,9 @@ Since 1.16, `tests/test_themes.py` covers the themes of related papers (homogene
 linked papers set aside, names, determinism whatever `PYTHONHASHSEED`), `tests/test_aithemes.py` the themes by AI
 (tolerant reading of the answer, cache tied to the graph, cancellation, time limit, graph rebuilt meanwhile) and
 `tests/test_related.py` the 40 / 100 paper limit; `tests/test_relatedshare.py` the text of "Copy for an AI" (selection weighted by
-theme, sources of the abstracts, network down). The algorithm was tuned on graphs labelled by hand; change its
+theme, pins, sources of the abstracts, network down), `tests/test_crosscheck.py` the check against OpenAlex (OpenAlex and
+doi.org simulated: differences reported, DOI replaced only when confirmed, title changed at publication, other
+alphabets) and `MergeByIdentifier` in `tests/test_related.py` the merge by DOI / arXiv id and the author names. The algorithm was tuned on graphs labelled by hand; change its
 constants (`themes.py`, top of the file) only after checking on several real graphs, homogeneous and mixed.
 
 There are no automated interface tests yet ([#9](https://github.com/seldon39/arxivreader/issues/9)): check

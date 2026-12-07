@@ -207,7 +207,10 @@ Semantic Scholar API key, 40 without; a graph kept from before the key is rebuil
 its arXiv link, from the library (menu, or the ⊙ button of each card), or dropped in the frame. Candidates: its
 references, the papers citing it and those these neighbours often cite (Semantic Scholar); closeness: shared
 references and papers citing them together, relative to the size of the lists (a classic cited everywhere does
-not crowd out a close work). Tabs: the graph, prior works (those most cited by the papers in the graph: often
+not crowd out a close work). Before the computation, the records of one paper are merged: same arXiv id, or same
+DOI (case ignored) with close years and titles or the same authors, whatever the year; an author's names are
+brought to one form through their Semantic Scholar identifier, in the Latin alphabet when one of the records has it.
+Tabs: the graph, prior works (those most cited by the papers in the graph: often
 the seminal works) and derivative works (those citing the most papers in the graph: surveys, recent work);
 choosing one highlights the papers in the graph linked to it. Graph: the closer two papers, the nearer they are drawn; only each paper's strongest links are drawn, all those of the chosen paper appear; size by
 citations, colour by theme or by year ("Colour" switch above the graph), a check-mark badge for those in the library; pinch (or ⌘ + scroll, or the − + buttons) to zoom, drag the background to move; the graph can be enlarged to the whole window (Esc to return, keys + − 0). No
@@ -236,7 +239,12 @@ keeps its Semantic Scholar identifier. Selection: importance of a paper = half c
 citations per year since publication (logarithmic scale: a recent paper already cited comes before a classic
 the AI probably knows); each theme gets at least one place, then places according to its weight (sum of the
 importance of its papers), and gives its most important papers. Abstracts come from the library, else arXiv, Semantic
-Scholar, then OpenAlex (by DOI, for older journal papers).
+Scholar, then OpenAlex (by DOI, for older journal papers). Each paper with a DOI or an arXiv id is compared with its
+OpenAlex record (batches of 50 DOIs): strong differences (year, number of authors, citations, DOI of another work)
+are reported in the text as they are, never corrected silently; a DOI unknown to doi.org or belonging to another work
+is replaced only when OpenAlex confirms another one (same title or same authors), and the text says so; the toast
+gives the number of papers reported. In the detail panel of a paper of the graph, "Pin for the AI copy" always
+includes it, with its abstract, in the selection (pins kept per graph on this computer).
 
 ## Folders
 
@@ -726,7 +734,7 @@ but has not been tried with a real account.
 - Data (SQLite database + one folder per paper) in `~/Library/Application Support/arXivReader` for the app,
   in `library/` when run from source. Elsewhere, only what you ask for: exported notes (Downloads folder) and,
   if you turn the weekly check on, its log (`~/Library/Logs`) and its job (`~/Library/LaunchAgents`).
-- Outgoing connections: arXiv (papers, new papers, new versions), OpenAlex (abstracts of papers by DOI, for "Copy for an AI"), Semantic Scholar (recommendations, related
+- Outgoing connections: arXiv (papers, new papers, new versions), OpenAlex (abstracts and records of papers by DOI, for "Copy for an AI"), doi.org (whether a DOI exists, same feature), Semantic Scholar (recommendations, related
   papers, arXiv version of a reference on "Look up on arXiv"), zbMATH (citation matcher, when the zbMATH link of a
   reference is hovered or focused), GitHub (once a day, number of the latest version; can be turned off), the chosen
   AI assistant, Zotero if a key is given; `./arxivreader check` also calls each of them, except zbMATH. DOI,

@@ -372,6 +372,56 @@ class Duplicates(unittest.TestCase):
         self.assertEqual(related.normalize("0806.2370"), "0806.2370")
 
 
+class MergeByIdentifier(unittest.TestCase):
+    """Doublons reconnus par leur DOI (casse ignorée) ou leur identifiant arXiv avant le calcul, même d'une année à l'autre."""
+
+    def entry(self, pid, title, year, doi=None, arxiv=None, cites=10, authors=("H. Leschke", "A. V. Sobolev")):
+        return {"id": pid, "title": title, "year": year, "doi": doi, "arxivId": arxiv, "citations": cites, "authors": list(authors),
+                "rel": "second"}
+
+    def test_merge(self):
+        origin = {"id": "arXiv:1803.03149", "arxivId": "1803.03149", "doi": "10.1/origin", "title": "Entanglement entropy", "year": 2018,
+                  "authors": ["H. Leschke"], "refs": [], "citations": 0}
+        c = {"a": self.entry("a", "Wiener–Hopf Operators in Higher Dimensions: The Widom Conjecture", 2014, doi="10.1007/S00020-014-2185-2"),
+             "b": self.entry("b", "Wiener-Hopf operators in higher dimensions: the Widom conjecture", 2013, doi="10.1007/s00020-014-2185-2"),
+             # même DOI, titre changé à la publication, mêmes auteurs : fusionnés
+             "c": self.entry("c", "Rotating trapped fermions in two dimensions and the complex Ginibre ensemble", 2019,
+                             doi="10.1103/physreva.99.021602", authors=("B. Lacroix-A-Chez-Toine", "S. N. Majumdar", "G. Schehr")),
+             "d": self.entry("d", "Entanglement entropy and full counting statistics for 2d-rotating trapped fermions", 2018,
+                             doi="10.1103/PhysRevA.99.021602", authors=("Bertrand Lacroix-A-Chez-Toine", "Satya N. Majumdar", "Grégory Schehr")),
+             # même DOI donné par erreur à un autre article (un auteur en commun, titre différent) : pas fusionnés
+             "h": self.entry("h", "Spatio-temporal fluctuations in the passive and active Riesz gas", 2025,
+                             doi="10.1007/s10955-025-03429-6", authors=("S. Kethepalli", "G. Schehr")),
+             "i": self.entry("i", "Cumulants and large deviations for the linear statistics of the trapped Riesz gas", 2025,
+                             doi="10.1007/S10955-025-03429-6", authors=("P. Le Doussal", "G. Schehr")),
+             "e": self.entry("e", "Products of independent elliptic random matrices", 2014, arxiv="1403.6080"),
+             "f": self.entry("f", "Products of Independent Elliptic Random Matrices", 2015, arxiv="1403.6080"),
+             "g": self.entry("g", "Entanglement entropy", 2019, doi="10.1/ORIGIN", authors=("H. Leschke",))}
+        kept, refs, _ = related._merge(origin, c, {k: ["X"] for k in c})
+        self.assertEqual(len([k for k in ("a", "b") if k in kept]), 1)
+        self.assertEqual(len([k for k in ("c", "d") if k in kept]), 1)
+        self.assertIn("h", kept)
+        self.assertIn("i", kept)
+        self.assertEqual(len([k for k in ("e", "f") if k in kept]), 1)
+        self.assertNotIn("g", kept)  # l'article lui-même, d'après son DOI
+
+    def test_unify_authors(self):
+        papers = [{"authors": ["Александр Владимирович Соболев", "H. Leschke"], "authorIds": ["7", "8"]},
+                  {"authors": ["A. Sobolev"], "authorIds": ["7"]},
+                  {"authors": ["Alexander V. Sobolev"], "authorIds": ["7"]},
+                  {"authors": ["孙 伟", "Somebody"], "authorIds": ["9", None]}]
+        related._unify_authors(papers)
+        self.assertEqual([p["authors"] for p in papers], [["Alexander V. Sobolev", "H. Leschke"], ["Alexander V. Sobolev"],
+                                                          ["Alexander V. Sobolev"], ["孙 伟", "Somebody"]])
+        self.assertTrue(related._latin("Łukasz Błocki"))
+        self.assertFalse(related._latin("Юрий Кордюков"))
+
+    def test_paper_keeps_author_ids(self):
+        raw = {"paperId": "P", "title": "T", "year": 2000, "citationCount": 1, "externalIds": {},
+               "authors": [{"authorId": "7", "name": "A. Sobolev"}, {"authorId": None, "name": ""}, {"name": "B. X"}]}
+        self.assertEqual((related._paper(raw)["authors"], related._paper(raw)["authorIds"]), (["A. Sobolev", "B. X"], ["7", None]))
+
+
 class ArxivTitles(unittest.TestCase):
     """Titres d'arXiv : identifiants anciens et nouveaux, version retirée, entrées d'erreur ignorées."""
 

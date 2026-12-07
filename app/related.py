@@ -19,6 +19,7 @@ entre deux requêtes ou pendant une attente — rien n'est gardé).
 
 import difflib
 import itertools
+from collections import Counter, defaultdict
 import json
 import re
 import threading
@@ -137,10 +138,42 @@ def _get(client, url, api_key=None, **params):
 def _paper(raw):
     """Article réduit à ce qu'affiche la page."""
     ids = raw.get("externalIds") if isinstance(raw.get("externalIds"), dict) else {}
-    authors = [str(a.get("name") or "") for a in raw.get("authors") or [] if isinstance(a, dict)]
+    people = [(str(a.get("name") or "").strip(), a.get("authorId")) for a in raw.get("authors") or [] if isinstance(a, dict)]
+    people = [(name, str(aid) if aid else None) for name, aid in people if name][:12]
     return {"id": raw["paperId"], "arxivId": ids.get("ArXiv") or None, "doi": ids.get("DOI") or None,
             "title": " ".join(str(raw.get("title") or "").split()), "year": raw.get("year"),
-            "citations": raw.get("citationCount") or 0, "authors": [a for a in authors if a][:12]}
+            "citations": raw.get("citationCount") or 0, "authors": [n for n, _ in people], "authorIds": [i for _, i in people]}
+
+
+def _latin(name):
+    """Nom écrit en alphabet latin (accents compris) : « Соболев », « 孙 » ne le sont pas."""
+    letters = [c for c in name if c.isalpha()]
+    return bool(letters) and all(unicodedata.name(c, "").startswith("LATIN") for c in letters)
+
+
+def _unify_authors(papers):
+    """Noms d'un même auteur (identifiant d'auteur Semantic Scholar) ramenés à une seule forme, latine quand l'une de
+    ses fiches en a une (« Александр Владимирович Соболев » → « A. V. Sobolev ») : la forme latine la plus complète
+    parmi celles du nom de famille le plus fréquent. Un auteur sans forme latine garde ses noms."""
+    papers = list(papers)
+    names = defaultdict(Counter)
+    for paper in papers:
+        for name, aid in zip(paper.get("authors") or [], paper.get("authorIds") or []):
+            if aid:
+                names[aid][name] += 1
+    canon = {}
+    for aid, forms in names.items():
+        latin = [n for n in forms if _latin(n)]
+        if not latin or len(forms) < 2:
+            continue
+        surnames = Counter()
+        for n in latin:
+            surnames[_norm(n.split()[-1])] += forms[n]
+        top = surnames.most_common(1)[0][0]
+        canon[aid] = max((n for n in latin if _norm(n.split()[-1]) == top), key=lambda n: (len(n.replace(".", "")), forms[n], n))
+    for paper in papers:
+        ids = paper.get("authorIds") or []
+        paper["authors"] = [canon.get(aid, name) if aid else name for name, aid in zip(paper["authors"], ids)] + paper["authors"][len(ids):]
 
 
 def _norm(title):
@@ -207,6 +240,43 @@ def _shortened(a, b):
     return not (OTHER_TEXT.search(rest) or re.search(r"\b(?:\d+|part|partie|teil|[ivx]+)\b", rest))
 
 
+def _people(paper):
+    """Noms de famille des auteurs (les 12 premiers), ou None s'il n'y en a pas ou si l'un n'est pas écrit en alphabet
+    latin : « Соболев » et « Sobolev » ne se comparent pas."""
+    names = [n for n in (paper.get("authors") or [])[:12] if n.split()]
+    if not names or not all(_latin(n) for n in names):
+        return None
+    return {_norm(n.split()[-1]) for n in names}
+
+
+def _same_titles(a, b):
+    """Titres de la même œuvre (à peine différents, abrégés ou complétés), sauf auteurs entièrement différents."""
+    x, y = _people(a), _people(b)
+    if x and y and not (x & y):
+        return False
+    x, y = _norm(a["title"]), _norm(b["title"])
+    if min(len(x), len(y)) < 12:
+        return x == y
+    return x == y or difflib.SequenceMatcher(None, x, y).ratio() >= 0.85 or _shortened(a, b) or _completed(a, b)
+
+
+def _same_people(a, b):
+    """Les mêmes auteurs (deux au moins, noms en alphabet latin), et pas un autre texte (« Erratum: … ») : sous le
+    même DOI, la même œuvre dont le titre a changé à la publication (« Entanglement entropy and full counting
+    statistics for 2d-rotating trapped fermions », publié sous « Rotating trapped fermions in two dimensions… »)."""
+    x, y = _people(a), _people(b)
+    return bool(x and len(x) >= 2 and x == y) and bool(OTHER_TEXT.search(a["title"])) == bool(OTHER_TEXT.search(b["title"]))
+
+
+def _compatible(a, b):
+    """Même DOI : la même œuvre (prépublication et revue) si les années sont voisines (3 ans au plus) et si les titres
+    se rapprochent ou si les auteurs sont les mêmes ; pas deux articles auxquels Semantic Scholar a donné le même DOI
+    par erreur (auteurs différents, ou titres différents sans les mêmes auteurs)."""
+    if a.get("year") and b.get("year") and abs(a["year"] - b["year"]) > 3:
+        return False
+    return _same_titles(a, b) or _same_people(a, b)
+
+
 def _same(a, b, ghost=None):
     """Doublons de Semantic Scholar (même article sous deux fiches, titre à peine différent : « anggl(N) » et
     « and gl(N) ») : même année et titres presque identiques, avec les mêmes numéros (« I » et « II », « part 1 »
@@ -247,6 +317,7 @@ def build(arxiv_id, api_key=None):
     origin, candidates, refs_of = fetch(arxiv_id, api_key)
     limit = limit_for(api_key)
     _step("compute")
+    _unify_authors(candidates.values())
     data = compute(origin, candidates, refs_of, limit)
     asked = set()
     for _ in range(2):  # un second tour pour les articles qu'aurait fait apparaître le premier
@@ -262,7 +333,11 @@ def build(arxiv_id, api_key=None):
         for paper in candidates.values():
             if paper.get("arxivId") in titles:
                 title, authors = titles[paper["arxivId"]]
-                paper["title"], paper["authors"] = tex_text(title), [a for a in authors if a][:12] or paper["authors"]  # « -- » → « – »…
+                names = [a for a in authors if a][:12]
+                if names and len(names) != len(paper.get("authorIds") or []):
+                    paper["authorIds"] = [None] * len(names)  # autre liste qu'à Semantic Scholar : plus d'appariement sûr
+                paper["title"], paper["authors"] = tex_text(title), names or paper["authors"]  # « -- » → « – »…
+        _unify_authors(candidates.values())
         _step("compute")
         data = compute(origin, candidates, refs_of, limit)
     if origin.get("unknown"):
@@ -354,22 +429,34 @@ def _share(shared, a, b, power=0.5):
 def _merge(origin, candidates, refs_of):
     """Doublons regroupés avant le calcul : chaque groupe garde une fiche (de préférence celle d'arXiv, puis un
     voisin direct, puis la plus citée), qui reçoit les références de toutes et les citations faites à chacune ;
-    les autres fiches de l'article lui-même disparaissent. Comparaisons par année (un doublon a la même)."""
+    les autres fiches de l'article lui-même disparaissent. D'abord par identifiant, quelle que soit l'année (une
+    prépublication et sa version en revue n'ont pas toujours la même) : même identifiant arXiv, ou même DOI (casse
+    ignorée) avec des titres ou des auteurs compatibles (_compatible) ; puis par année (un doublon sans identifiant commun a la même)."""
     alias = {}  # fiche → fiche gardée (None : l'article lui-même)
     me = {**origin, "doi": None}
+    origin_doi = (origin.get("doi") or "").lower()
     for key, paper in candidates.items():
-        if paper.get("arxivId") == origin["arxivId"] or _same({**paper, "arxivId": None, "doi": None}, me, ghost=_ghost(paper)):
+        if (paper.get("arxivId") == origin["arxivId"] or _same({**paper, "arxivId": None, "doi": None}, me, ghost=_ghost(paper))
+                or origin_doi and (paper.get("doi") or "").lower() == origin_doi and _compatible(paper, origin)):
             alias[key] = None
     order = sorted((k for k in candidates if k not in alias), key=lambda k: (not candidates[k].get("arxivId"),
                    candidates[k]["rel"] == "second", -(candidates[k]["citations"] or 0)))
-    kept, by_year = {}, {}
+    kept, by_year, by_id = {}, {}, {}  # by_id : (« arxiv » ou « doi », identifiant) → fiche gardée
+    idents = lambda p: [(f, (p.get(k) or "").lower()) for f, k in (("arxiv", "arxivId"), ("doi", "doi")) if p.get(k)]  # noqa: E731
     for key in order:
         paper = candidates[key]
+        twin = by_id.get(("arxiv", (paper.get("arxivId") or "").lower())) if paper.get("arxivId") else None
+        if twin is None and paper.get("doi"):
+            twin = by_id.get(("doi", paper["doi"].lower()))
+            twin = twin if twin is not None and _compatible(paper, kept[twin]) else None
         bucket = by_year.setdefault(paper["year"] or 0, [])
-        twin = next((k for k in bucket if _same(paper, kept[k])), None)
+        if twin is None:
+            twin = next((k for k in bucket if _same(paper, kept[k])), None)
         if twin is None:
             kept[key] = {**paper}
             bucket.append(key)
+            for ident in idents(paper):
+                by_id.setdefault(ident, key)
             continue
         alias[key] = twin
         main = kept[twin]
@@ -378,6 +465,8 @@ def _merge(origin, candidates, refs_of):
             main["rel"] = paper["rel"]  # lien direct avec l'article
         for field in ("arxivId", "doi"):
             main[field] = main.get(field) or paper.get(field)
+        for ident in idents(main):
+            by_id.setdefault(ident, twin)
     to = lambda k: alias.get(k, k)
     refs = {}
     for key, found in refs_of.items():
