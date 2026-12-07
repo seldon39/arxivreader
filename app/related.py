@@ -181,11 +181,39 @@ def _completed(a, b):
     return bool(_surnames(a) & _surnames(b))
 
 
-def _same(a, b):
+def _ghost(paper):
+    """Fiche sans identifiant arXiv ni DOI : c'est parmi elles que Semantic Scholar laisse des doublons (titre d'une
+    première version, citée sous ce titre)."""
+    return not paper.get("arxivId") and not paper.get("doi")
+
+
+def _title_words(title):
+    """Mots d'un titre, sans accents (« K\\"ahler », « K\\"{a}hler » et « Kähler » donnent « kahler ») ni commandes TeX."""
+    title = re.sub(r"\\[\"'`^~=.]\s*\{?([A-Za-z])\}?", r"\1", title)
+    return re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKD", re.sub(r"\\[a-zA-Z]+", "", title).replace("$", ""))
+                      .encode("ascii", "ignore").decode().lower())
+
+
+def _shortened(a, b):
+    """Titre d'une première version, plus court (« Convexity of the K-energy on the space of K\\"ahler metrics » et
+    « … and uniqueness of extremal metrics ») : le plus court est le début du plus long (accents TeX ou non), en fait
+    au moins 60 % et 4 mots, mêmes auteurs ; la suite n'annonce ni une autre partie, ni un autre texte, ni un numéro."""
+    if not (_surnames(a) & _surnames(b)):
+        return False
+    x, y = sorted((_title_words(a["title"]), _title_words(b["title"])), key=len)
+    if len(x) < 4 or len(x) == len(y) or y[:len(x)] != x or len("".join(x)) < 0.6 * len("".join(y)):
+        return False
+    rest = " ".join(y[len(x):])
+    return not (OTHER_TEXT.search(rest) or re.search(r"\b(?:\d+|part|partie|teil|[ivx]+)\b", rest))
+
+
+def _same(a, b, ghost=None):
     """Doublons de Semantic Scholar (même article sous deux fiches, titre à peine différent : « anggl(N) » et
     « and gl(N) ») : même année et titres presque identiques, avec les mêmes numéros (« I » et « II », « part 1 »
     et « part 2 », « SU(2) » et « SU(3) » restent deux articles), ou un titre suivi d'un complément ; jamais deux
-    identifiants arXiv ou DOI différents, ni deux titres trop courts pour être comparés (« Preface »)."""
+    identifiants arXiv ou DOI différents, ni deux titres trop courts pour être comparés (« Preface »). Si l'une des
+    deux fiches n'a aucun identifiant (`ghost`, à préciser quand ils ont été retirés pour la comparaison) : aussi le
+    titre abrégé d'une première version (_shortened)."""
     if (a["year"] or 0) != (b["year"] or 0):
         return False
     for key in ("arxivId", "doi"):
@@ -196,10 +224,14 @@ def _same(a, b):
         return False  # titre court, ou en cyrillique, en chinois… (réduit à presque rien)
     if _completed(a, b):
         return True
+    if (_ghost(a) or _ghost(b) if ghost is None else ghost) and _shortened(a, b):
+        return True
     if _numbers(a["title"]) != _numbers(b["title"]):
         return False
     if x == y:  # même titre : mêmes auteurs (sauf fiche sans auteurs)
         return bool(_surnames(a) & _surnames(b)) or not (a.get("authors") and b.get("authors"))
+    if bool(OTHER_TEXT.search(a["title"])) != bool(OTHER_TEXT.search(b["title"])):
+        return False  # « X: erratum » et « X » : titres presque identiques quand X est long, mais deux textes
     return min(len(x), len(y)) > 20 and difflib.SequenceMatcher(None, x, y).ratio() >= 0.9
 
 
@@ -326,7 +358,7 @@ def _merge(origin, candidates, refs_of):
     alias = {}  # fiche → fiche gardée (None : l'article lui-même)
     me = {**origin, "doi": None}
     for key, paper in candidates.items():
-        if paper.get("arxivId") == origin["arxivId"] or _same({**paper, "arxivId": None, "doi": None}, me):
+        if paper.get("arxivId") == origin["arxivId"] or _same({**paper, "arxivId": None, "doi": None}, me, ghost=_ghost(paper)):
             alias[key] = None
     order = sorted((k for k in candidates if k not in alias), key=lambda k: (not candidates[k].get("arxivId"),
                    candidates[k]["rel"] == "second", -(candidates[k]["citations"] or 0)))

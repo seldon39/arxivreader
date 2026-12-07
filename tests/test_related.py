@@ -349,6 +349,25 @@ class Duplicates(unittest.TestCase):
                                       {**a, "title": "Toeplitz quantization of Kähler manifolds anggl(N), N→∞ limits"}))
         self.assertTrue(related._same({**a, "title": "Toeplitz quantization of Kähler manifolds anggl(N), N→∞ limits"},
                                       {**a, "title": "Toeplitz Quantization of K Ahler Manifolds and Gl(n), N ! 1 Limits"}))
+        # titre abrégé d'une première version, sur une fiche sans identifiant (Semantic Scholar, 1405.0401)
+        full = {"title": "Convexity of the K-energy on the space of Kahler metrics and uniqueness of extremal metrics", "year": 2014,
+                "arxivId": "1405.0401", "doi": "10.1090/JAMS/880", "authors": ["Robert J. Berman", "Bo Berndtsson"]}
+        first = {"title": 'Convexity of the K-energy on the space of K\\"ahler metrics', "year": 2014, "arxivId": None, "doi": None,
+                 "authors": ["R. Berman", "B. Berndtsson"]}
+        self.assertTrue(related._same(full, first))
+        self.assertTrue(related._same({**full, "title": 'Convexity of the K-energy on the space of K\\"{a}hler metrics and uniqueness'}, first))
+        self.assertFalse(related._same(full, {**first, "doi": "10.1000/other"}))       # deux fiches avec identifiants : non
+        self.assertFalse(related._same(full, {**first, "authors": ["X. Other"]}))       # autres auteurs
+        self.assertFalse(related._same(full, {**first, "year": 2015}))                  # autre année
+        self.assertFalse(related._same(full, {**first, "title": "Convexity of the K-energy"}))  # trop court (moins de 60 %)
+        for rest in (": erratum", ", part II", " II", " 2", " and its corrigendum"):
+            self.assertFalse(related._same({**first, "title": "Convexity of the K-energy on the space of Kahler metrics" + rest,
+                                            "arxivId": "1405.0401"}, first), rest)
+        # l'article lui-même (identifiants retirés pour la comparaison) : seulement contre une fiche sans identifiant
+        me = {**full, "doi": None}
+        self.assertTrue(related._same({**first, "arxivId": None, "doi": None}, me, ghost=related._ghost(first)))
+        cited = {**first, "doi": "10.1000/companion"}
+        self.assertFalse(related._same({**cited, "arxivId": None, "doi": None}, me, ghost=related._ghost(cited)))
         self.assertEqual(related.normalize("math.DG/0404494"), "math/0404494")
         self.assertEqual(related.normalize("0806.2370"), "0806.2370")
 
