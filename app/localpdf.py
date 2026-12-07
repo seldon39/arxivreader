@@ -845,8 +845,9 @@ def _import(pid, data, filename):
     return db.get_paper(pid)
 
 
-TEXT_VERSION = 5  # 2 : texte invisible retiré ; 3 : texte gardé lu avec le codage des polices ; 4 : jaune, turquoise ; 5 : Type3,
-                  # passages comptés sur le texte décodé, fonds transparents ou en calque masqué, BBox des formulaires. Un text.json plus
+TEXT_VERSION = 6  # 2 : texte invisible retiré ; 3 : texte gardé lu avec le codage des polices ; 4 : jaune, turquoise ; 5 : Type3,
+                  # passages comptés sur le texte décodé, fonds transparents ou en calque masqué, BBox des formulaires ; 6 : pypdf 7.3
+                  # (espaces entre les mots mieux placés : « SPACE » et non « SP ACE », « of rigidity » et non « ofrigidity »). Un text.json plus
                   # ancien est refait au démarrage (redetect_all), ou à sa première lecture par l'IA
 
 
