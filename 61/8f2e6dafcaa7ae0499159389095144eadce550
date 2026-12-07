@@ -1,0 +1,76 @@
+tests/test_relatedshare.py
+  s_a838f9eccd6db6::t_d3bb001b78f2f7 91,97
+tests/test_related.py
+  s_a838f9eccd6db6::t_3896cb08dd2bc2 408-415,418-423,427-428
+  s_a838f9eccd6db6::t_93ce18f5961928 416-417,424-426
+app/crosscheck.py
+  s_a838f9eccd6db6::t_5c8cd2a97c39f0 8-9,16,30-31,104,128-129,159-170,174-175,179-180,201
+  s_a838f9eccd6db6::t_d3bb001b78f2f7 35-42
+static/js/api.js
+  s_a838f9eccd6db6::t_49a191dd5ebf59 56-58
+tests/test_notesync.py
+  s_a838f9eccd6db6::t_c786aedf35d930 169-171
+app/texstructure.py
+  s_a838f9eccd6db6::t_61f7b6d31331d9 354-356
+app/related.py
+  s_a838f9eccd6db6::t_3896cb08dd2bc2 199-205,351-352
+  s_a838f9eccd6db6::t_4fed51c14aa377 206-210,286,289-290,417-418,478-479
+app/main.py
+  s_a838f9eccd6db6::t_1e5b5121966d34 1186
+app/annotations.py
+  s_a838f9eccd6db6::t_49a191dd5ebf59 362-371
+app/library.py
+  s_a838f9eccd6db6::t_d7673669a7d390 816
+tests/test_page_audit.py
+  s_a838f9eccd6db6::t_b80092f9a9b4c6 191-192
+tests/test_crosscheck.py
+  s_a838f9eccd6db6::t_d3bb001b78f2f7 33,39,77,103
+  s_a838f9eccd6db6::t_48145226f1e4e4 108-113,115-121
+  s_a838f9eccd6db6::t_5afebc418623be 114
+app/notesync.py
+  s_a838f9eccd6db6::t_49a191dd5ebf59 259,351,354
+static/js/markdown.js
+  s_a838f9eccd6db6::t_49a191dd5ebf59 13-14
+app/profile.py
+  s_a838f9eccd6db6::t_d7673669a7d390 330-332
+app/localpdf.py
+  s_a838f9eccd6db6::t_3f56574cbd4c88 37-38
+  s_a838f9eccd6db6::t_b78d936176f960 39-40
+  s_a838f9eccd6db6::t_1e5b5121966d34 913-914
+  s_a838f9eccd6db6::t_35e906449f3f9b 41-50,806
+  s_a838f9eccd6db6::t_d31e57569e3f8e 984,987-989
+  s_a838f9eccd6db6::t_d99c2a71a763cb 948,950
+tests/test_import.py
+  s_a838f9eccd6db6::t_1e32a13f936c8d 109-121
+tests/test_localpdf.py
+  s_a838f9eccd6db6::t_d99c2a71a763cb 555-557
+  s_a838f9eccd6db6::t_71032fddb538e3 679-680
+app/texsource.py
+  s_a838f9eccd6db6::t_bdb9ec9704f5ea 66-68,72-73,85-86,88-89
+  s_a838f9eccd6db6::t_8033654a49b268 74,78
+  s_a838f9eccd6db6::t_1acd65054ad18b 35-38
+tests/test_texfile.py
+  s_a838f9eccd6db6::t_89df1390de8ebd 132
+tests/test_texstructure.py
+  s_a838f9eccd6db6::t_9e42cb4144836d 343-363
+app/sanitize.py
+  s_a838f9eccd6db6::t_245e3176ed59ad 71,106-108,112-115
+app/relatedshare.py
+  s_a838f9eccd6db6::t_5c8cd2a97c39f0 233,281-282,291-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "618f2e6dafcaa7ae0499159389095144eadce550",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
