@@ -246,7 +246,8 @@ arXiv/DOI, citations, proximité, lien direct, articles les plus liés), les tra
 sélection de 15 articles (20 pour un graphe de plus de 40) avec leur résumé et sa source ; le texte dit que les autres
 articles n'ont que leur titre et leurs métadonnées, et qu'un résumé est une annonce des auteurs. Un article sans arXiv ni
 DOI garde son identifiant Semantic Scholar. Sélection : importance d'un article = moitié
-proximité avec l'article d'origine, moitié citations (échelle logarithmique) ; chaque thème reçoit au moins une place,
+proximité avec l'article d'origine, moitié citations par an depuis la parution (échelle logarithmique : un
+article récent déjà cité passe devant un classique que l'IA connaît sans doute) ; chaque thème reçoit au moins une place,
 puis des places selon son poids (somme de l'importance de ses articles), et donne ses articles les plus importants.
 Résumés pris dans la bibliothèque, sinon sur arXiv, Semantic Scholar, puis OpenAlex (d'après le DOI, pour les articles
 anciens publiés en revue).

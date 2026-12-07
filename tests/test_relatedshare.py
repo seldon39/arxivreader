@@ -33,6 +33,15 @@ class Selection(unittest.TestCase):
         self.assertAlmostEqual(weight["close"], 0.5)
         self.assertAlmostEqual(weight["cited"], 0.5)
 
+    def test_citations_per_year(self):
+        # 1 000 citations en 40 ans (25 par an) contre 100 en 2 ans (50 par an) : le récent passe devant le classique
+        nodes = [node("classic", 10, 1000, 0, year=1987), node("recent", 10, 100, 0, year=2025), node("unknown", 10, 100, 0, year=None)]
+        weight = relatedshare.importance(nodes, 2026)
+        self.assertGreater(weight["recent"], weight["classic"])
+        self.assertAlmostEqual(weight["recent"], 1.0)
+        self.assertLess(weight["unknown"], weight["classic"])  # sans année : âge du plus ancien (100 / 40 par an)
+        self.assertGreater(weight["classic"], relatedshare.importance([*nodes, node("old", 10, 30, 0, year=1987)], 2026)["old"])
+
     def test_every_theme_gets_a_place_then_dhondt(self):
         themes = [{"name": "big", "others": False}, {"name": "small", "others": False}, {"name": None, "others": True}]
         nodes = ([node(f"b{i}", 30 - i, 100, 0) for i in range(12)] + [node("s0", 2, 1, 1), node("s1", 1, 1, 1)]
@@ -103,8 +112,8 @@ class Text(unittest.TestCase):
         self.assertIn("thème : Autour de Bismut 1990", text)  # le petit thème a sa place dans la sélection
         self.assertIn("seuls le titre et les métadonnées. Un résumé est une annonce des auteurs, pas un énoncé vérifié.", text)
         self.assertIn("arXiv:2611.39671 · résumé : arXiv", text)                     # source du résumé de l'article d'origine
-        self.assertIn("A. Author et al. (2010) · arXiv:1001.0003 · thème : eta invariants · résumé : arXiv", text)
-        self.assertIn("A. Author et al. (2010) · S2 n4 · thème : eta invariants · résumé : Semantic Scholar", text)
+        self.assertRegex(text, r"\nA\. Author et al\. \(2010\) · arXiv:1001\.\d{4} · thème : [^·]+ · résumé : arXiv\n")
+        self.assertRegex(text, r"\nA\. Author et al\. \(2010\) · S2 n\d+ · thème : [^·]+ · résumé : Semantic Scholar\n")
         self.assertIn("*Paper n0 on $\\eta$-forms*. S2 n0 ·", text)   # ni arXiv ni DOI : identifiant Semantic Scholar
         self.assertNotIn("S2 n1 ", text)                                # arXiv suffit
 

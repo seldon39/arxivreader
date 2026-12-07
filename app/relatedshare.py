@@ -6,8 +6,9 @@ Contenu : l'article d'origine (avec son résumé), les thèmes affichés (automa
 (auteurs, année, titre, identifiants, citations, proximité, lien direct, articles les plus liés), les travaux antérieurs
 et dérivés, puis une sélection de 15 articles (20 pour un graphe de plus de 40) avec leur résumé.
 
-Sélection : importance d'un article = moitié proximité avec l'article d'origine, moitié citations (échelle
-logarithmique), chacune rapportée au maximum du graphe. Poids d'un thème = somme de l'importance de ses articles. Chaque
+Sélection : importance d'un article = moitié proximité avec l'article d'origine, moitié citations par an depuis sa
+parution (échelle logarithmique), chacune rapportée au maximum du graphe : un article récent déjà cité passe devant un
+classique que l'IA connaît sans doute déjà, un classique très cité reste haut. Poids d'un thème = somme de l'importance de ses articles. Chaque
 vrai thème reçoit d'abord une place (les plus lourds d'abord, s'il y a moins de places que de thèmes), puis les places
 restantes vont une à une au thème de plus grand poids / (places déjà reçues + 1) (méthode de D'Hondt), sans dépasser
 sa taille ; dans chaque thème, les articles les plus importants.
@@ -19,6 +20,7 @@ publiés en revue) ; gardés en mémoire le temps de la session. Réseau en pann
 
 import math
 import threading
+import time
 
 import httpx
 
@@ -56,7 +58,7 @@ TEXT = {
         "by": "cité par {n} articles du graphe", "citing": "cite {n} articles du graphe",
         "selection": "Sélection avec résumés",
         "rule": ("{k} articles choisis ainsi : importance d'un article = moitié proximité avec l'article d'origine, moitié "
-                 "citations (échelle logarithmique), chacune rapportée au maximum du graphe ; chaque thème reçoit des places "
+                 "citations par an depuis sa parution (échelle logarithmique), chacune rapportée au maximum du graphe ; chaque thème reçoit des places "
                  "selon son poids (somme de l'importance de ses articles), au moins une par thème, puis ses articles les "
                  "plus importants."),
         "theme": "thème : {name}", "noabstract": "(résumé non disponible)", "source": "résumé : {source}",
@@ -86,7 +88,7 @@ TEXT = {
         "by": "cited by {n} papers of the graph", "citing": "cites {n} papers of the graph",
         "selection": "Selection with abstracts",
         "rule": ("{k} papers chosen as follows: importance of a paper = half closeness to the origin paper, half citations "
-                 "(logarithmic scale), each relative to the maximum in the graph; each theme receives places according to "
+                 "per year since publication (logarithmic scale), each relative to the maximum in the graph; each theme receives places according to "
                  "its weight (sum of the importance of its papers), at least one per theme, then its most important papers."),
         "theme": "theme: {name}", "noabstract": "(abstract not available)", "source": "abstract: {source}",
         "sources": {"library": "library", "arxiv": "arXiv", "s2": "Semantic Scholar",
@@ -99,17 +101,24 @@ def _clean(text):
     return " ".join(str(text or "").split())
 
 
-def importance(nodes):
-    """{id: importance} : moitié proximité, moitié log(1 + citations), chacune rapportée au maximum du graphe."""
+def importance(nodes, year=None):
+    """{id: importance} : moitié proximité, moitié log(1 + citations par an), chacune rapportée au maximum du graphe.
+    Âge d'un article : `year` (année de construction du graphe) − sa parution + 1 ; sans année, celui du plus ancien du
+    graphe (ses citations ne le font pas passer pour récent)."""
+    year = year or time.gmtime().tm_year
+    ages = [max(1, year - n["year"] + 1) for n in nodes if n.get("year")]
+    oldest = max(ages, default=1)
+    def rate(n):
+        return math.log1p((n.get("citations") or 0) / (max(1, year - n["year"] + 1) if n.get("year") else oldest))
     top_score = max((n.get("score") or 0 for n in nodes), default=0) or 1
-    top_cites = max((math.log1p(n.get("citations") or 0) for n in nodes), default=0) or 1
-    return {n["id"]: 0.5 * (n.get("score") or 0) / top_score + 0.5 * math.log1p(n.get("citations") or 0) / top_cites for n in nodes}
+    top_rate = max((rate(n) for n in nodes), default=0) or 1
+    return {n["id"]: 0.5 * (n.get("score") or 0) / top_score + 0.5 * rate(n) / top_rate for n in nodes}
 
 
-def select(nodes, themes, theme_of, count):
+def select(nodes, themes, theme_of, count, year=None):
     """Articles avec résumé (ids, dans l'ordre du graphe). `themes` : thèmes affichés ({others}…), `theme_of` : {id:
     rang du thème}. Un article sans thème (graphe d'un seul domaine) compte comme d'un même groupe."""
-    weight = importance(nodes)
+    weight = importance(nodes, year)
     groups = {}
     for n in nodes:
         groups.setdefault(theme_of.get(n["id"]), []).append(n["id"])
@@ -252,7 +261,8 @@ def markdown(graph, source="ai", language="fr", api_key=None):
         return th.get("name") or w["around"].format(who=th.get("around") or "?")
 
     count = min(LARGE if len(nodes) > 40 else SMALL, len(nodes))
-    chosen = select(nodes, themes, theme_of, count)
+    built = str(graph.get("builtAt") or "")[:4]
+    chosen = select(nodes, themes, theme_of, count, int(built) if built.isdigit() else None)
     texts, failed = abstracts([origin, *(by_id[i] for i in chosen)], api_key)
 
     links = {}

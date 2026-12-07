@@ -233,7 +233,8 @@ closeness, direct link, most linked papers), the prior and derivative works, the
 graph of more than 40) with their abstracts and the source of each; the text says that the other papers come with
 their title and metadata only, and that an abstract is an announcement by the authors. A paper without arXiv id or DOI
 keeps its Semantic Scholar identifier. Selection: importance of a paper = half closeness to the origin paper, half
-citations (logarithmic scale); each theme gets at least one place, then places according to its weight (sum of the
+citations per year since publication (logarithmic scale: a recent paper already cited comes before a classic
+the AI probably knows); each theme gets at least one place, then places according to its weight (sum of the
 importance of its papers), and gives its most important papers. Abstracts come from the library, else arXiv, Semantic
 Scholar, then OpenAlex (by DOI, for older journal papers).
 
