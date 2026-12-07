@@ -1,0 +1,47 @@
+README.md
+  s_a838f9eccd6db6::t_acd967a68214d1 228-237,726
+ROADMAP.md
+  s_a838f9eccd6db6::t_93e0fe0fb9f54a 76-77
+README.fr.md
+  s_a838f9eccd6db6::t_acd967a68214d1 241-251,766
+CONTRIBUTING.md
+  s_a838f9eccd6db6::t_93e0fe0fb9f54a 137-138
+tests/test_relatedshare.py
+  s_a838f9eccd6db6::t_de8696092c3591 147-148,158
+  s_a838f9eccd6db6::t_8ce87e02e33990 88-89,108-109,114-115,127-137
+  s_a838f9eccd6db6::t_1d44a760d199e3 1-87,90-107,110-113,116-126,138-146,149-157,159-165
+static/js/related.js
+  s_a838f9eccd6db6::t_ddd4964e5c30a6 11,195-196,548-551,553-554,556-572
+  s_a838f9eccd6db6::t_329f9272c5efea 552,555
+app/main.py
+  s_a838f9eccd6db6::t_949029c3db32bd 31,1450-1461
+  s_a838f9eccd6db6::t_00e0b01554db3c 1462-1463
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_93e0fe0fb9f54a 64,238
+static/js/i18n.js
+  s_a838f9eccd6db6::t_ddd4964e5c30a6 484-487,1573-1576
+  s_a838f9eccd6db6::t_329f9272c5efea 488,1577
+static/js/api.js
+  s_a838f9eccd6db6::t_ddd4964e5c30a6 125-126
+app/relatedshare.py
+  s_a838f9eccd6db6::t_3f3096be609fcc 40-41
+  s_a838f9eccd6db6::t_329f9272c5efea 39,63-64
+  s_a838f9eccd6db6::t_69c37b69a16e81 1-15,18-25,27-28,30-38,42-62,65-140,161-181,188-305
+  s_a838f9eccd6db6::t_8ce87e02e33990 16-17,26,29,141-160,182-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "750ee723b212aec6cdb476b7c660b8ea94d19aea",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
