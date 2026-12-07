@@ -39,7 +39,7 @@ ARXIV_STAMP = re.compile(r"arXiv:\s*(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7}
 # catégorie (« … et al., arXiv:1706.03762 [cs.CL], 2017 » dans la bibliographie), n'est pas le tampon d'un préprint
 _STAMP = ARXIV_STAMP.pattern + r"\s*\[[a-z-]+(?:\.[A-Za-z-]+)?\]"
 ARXIV_STAMP_DATED = re.compile(_STAMP + r"\s*\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}", re.I)
-ARXIV_STAMP_ALONE = re.compile(r"^[ \t]*" + _STAMP + r"[ \t]*$", re.I | re.M)
+ARXIV_STAMP_ALONE = re.compile(r"^[ \t]*" + _STAMP + r"[ \t]*\r?$", re.I | re.M)
 
 
 def _stamp(text):

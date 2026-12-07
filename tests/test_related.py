@@ -425,6 +425,7 @@ class MergeByIdentifier(unittest.TestCase):
         self.assertEqual(related._ids_for(paper, ["W. Zhang", "Ming Li", "A. Sobolev"]), ["1", "2", None])
         self.assertEqual(related._ids_for(paper, ["Ming Li", "Wei Zhang"]), [None, None])  # autre ordre
         self.assertEqual(related._ids_for({"authors": ["A"], "authorIds": []}, ["A"]), [None])
+        self.assertEqual(related._ids_for({"authors": ["王伟"], "authorIds": ["1"]}, ["张三"]), [None])  # autre alphabet
 
     def test_unify_authors(self):
         papers = [{"authors": ["Александр Владимирович Соболев", "H. Leschke"], "authorIds": ["7", "8"]},

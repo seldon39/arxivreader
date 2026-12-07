@@ -346,6 +346,10 @@ class InvisibleTex(unittest.TestCase):
         for inner in (r"$a\iff b$", r"\ifthenelse{\boolean{x}}{a}{b}", r"\ifbool {x}{a}{b}"):
             text, count = self.stripped(r"Opening words. \iffalse GONE " + inner + r" GONE \fi KEPT")
             self.assertEqual(("GONE" in text, "KEPT" in text), (False, True), inner)
+        # une vraie conditionnelle suivie d'une accolade reste suivie
+        for source in (r"Opening words. \iffalse{ GONE }\fi KEPT", r"\newif\ifdraft Opening words. \ifdraft{GONE}\else KEPT\fi"):
+            text, _ = self.stripped(source)
+            self.assertEqual(("GONE" in text, "KEPT" in text), (False, True), source)
 
     def test_style_files_do_not_crowd_out_the_main_file(self):
         """Des centaines de .sty avant main.tex dans l'archive : chaque sorte de fichier a ses bornes."""

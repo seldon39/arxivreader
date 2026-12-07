@@ -198,9 +198,10 @@ def _numbers(title):
 
 def _ids_for(paper, names):
     """Identifiants d'auteurs de Semantic Scholar pour les noms d'arXiv : gardés là où arXiv donne, au même rang, le
-    même nom de famille (autre ordre, autres personnes : plus d'appariement sûr)."""
+    même nom de famille, en alphabet latin (autre ordre, autres personnes, autre alphabet : plus d'appariement sûr)."""
     old, ids = paper.get("authors") or [], paper.get("authorIds") or []
-    return [ids[i] if i < min(len(old), len(ids)) and _family(old[i]) == _family(name) else None for i, name in enumerate(names)]
+    return [ids[i] if i < min(len(old), len(ids)) and _family(name) and _family(old[i]) == _family(name) else None
+            for i, name in enumerate(names)]
 
 
 def _family(name):

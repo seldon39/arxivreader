@@ -114,6 +114,15 @@ class Check(unittest.TestCase):
         self.assertEqual(len(self.calls), calls)  # fiche (inconnue), doi.org et recherche : rien de redemandé
         self.assertTrue(any(url.endswith("10.9/no%23pe") for url, _ in self.calls))
 
+    def test_one_wrong_doi_for_two_papers(self):
+        """Même DOI faux pour « part I » et « part II » : chacune sa recherche par titre, chacune son DOI."""
+        self.records["10.1/x"] = work("10.1/x", "Something else", 2015, 1, authors=("Someone Else",))
+        self.searched["Homogenization of the Foo equation part I"] = [work("10.1/p1", "Homogenization of the Foo equation part I", 2015, 5)]
+        self.searched["Homogenization of the Foo equation part II"] = [work("10.1/p2", "Homogenization of the Foo equation part II", 2015, 5)]
+        found, _ = crosscheck.check([paper("A", "Homogenization of the Foo equation part I", 2015, 5, doi="10.1/x"),
+                                     paper("B", "Homogenization of the Foo equation part II", 2015, 5, doi="10.1/x")])
+        self.assertEqual((found["A"]["doi"], found["B"]["doi"]), ("10.1/p1", "10.1/p2"))
+
     def test_origin_citations_not_compared(self):
         """Citations à None (celles de l'article d'origine, plafonnées) : pas d'écart de citations."""
         self.records["10.1/a"] = work("10.1/a", "Random Matrices", 1991, 5000)

@@ -28,7 +28,7 @@ MAX_HANDLES = 20   # DOI inconnus d'OpenAlex vérifiés auprès de doi.org, au p
 MAX_SEARCHES = 10  # recherches par titre (DOI à remplacer), au plus, par copie
 _works = {}        # doi en minuscules → fiche d'OpenAlex, ou None (inconnue) : la session durant
 _handles = {}      # doi → True / False (connu ou non de doi.org) : la session durant (pas les pannes)
-_searched = {}     # doi douteux → DOI confirmé par une recherche par titre, ou None : la session durant (pas les pannes)
+_searched = {}     # (doi douteux, titre, année) → DOI confirmé par une recherche par titre, ou None : la session durant (pas les pannes)
 _lock = threading.Lock()
 
 
@@ -171,13 +171,14 @@ def check(papers):
             elif work is not None and not _same_work(paper, work):
                 wrong = {"kind": "other-work", "title": str(work.get("display_name") or "")}
             if wrong and paper.get("doi"):
-                new = _searched.get(doi)
-                if doi not in _searched and searches < MAX_SEARCHES:
+                asked = (doi, _norm(str(paper.get("title") or "")), paper.get("year"))  # même DOI faux, autre article : autre recherche
+                new = _searched.get(asked)
+                if asked not in _searched and searches < MAX_SEARCHES:
                     searches += 1
                     try:
                         new = _search(client, paper)
                         with _lock:
-                            _searched[doi] = new
+                            _searched[asked] = new
                     except (httpx.HTTPError, ValueError):
                         new = None
                 if new and new != doi:

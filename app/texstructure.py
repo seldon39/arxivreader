@@ -335,6 +335,17 @@ def _blank(found):
     return re.sub(r"[^\n]", " ", found.group())
 
 
+# \if… qui ne sont pas des conditionnelles de TeX (aucun \fi) : \iff (symbole), macros à arguments d'ifthen et
+# d'etoolbox (\ifthenelse{…}{…}{…}, \ifbool{…}…) ; \iffalse{…}\fi, \ifdraft{…}\else…\fi en restent
+NOT_CONDITIONALS = {"iff", "ifthenelse", "ifbool", "iftoggle", "ifdef", "ifundef", "ifcsdef", "ifcsundef", "ifdefempty", "ifcsempty",
+                    "ifdefvoid", "ifcsvoid", "ifdefequal", "ifcsequal", "ifdefstring", "ifcsstring", "ifdefmacro", "ifcsmacro",
+                    "ifdefparam", "ifcsparam", "ifdefprefix", "ifcsprefix", "ifdefprotected", "ifcsprotected", "ifdefltxprotect",
+                    "ifcsltxprotect", "ifdefcounter", "ifcscounter", "ifltxcounter", "ifdeflength", "ifcslength", "ifdefdimen",
+                    "ifcsdimen", "ifstrequal", "ifstrempty", "ifblank", "ifnumcomp", "ifnumequal", "ifnumgreater", "ifnumless",
+                    "ifnumodd", "ifdimcomp", "ifdimequal", "ifdimgreater", "ifdimless", "ifboolexpr", "ifboolexpe", "ifinlist",
+                    "ifinlistcs", "ifrmnum", "ifpatchable", "ifbibstring", "ifbibxstring", "ifpackageloaded", "ifclassloaded"}
+
+
 def _dead_branches(text):
     """Branches que TeX n'exécute jamais, dans `text` (commentaires, \\verb, verbatim déjà blanchis) :
     [(début du \\if…, fin de la branche, vrai si elle s'arrête à un \\fi)]. Branche fausse de \\iffalse, de \\ifnum entre deux
@@ -351,8 +362,7 @@ def _dead_branches(text):
     for token in re.finditer(r"\\(if[A-Za-z@]*|fi|else)(?![A-Za-z@])", text):
         word = token.group(1)
         if word.startswith("if"):
-            # \iff (symbole), \ifthenelse{…}, \ifbool{…} (etoolbox) : pas des conditionnelles de TeX, sans \fi
-            if word == "iff" or re.match(r"\s*\{", text[token.end():token.end() + 40]):
+            if word in NOT_CONDITIONALS:
                 continue
             if not _NAMED.search(text, max(0, token.start() - 60), token.start()):
                 stack.append([token.start(), None])  # \expandafter\ifx… : une vraie conditionnelle
