@@ -225,6 +225,16 @@ with an AI assistant connected, "Themes by AI" asks it once to choose and name t
 years and citation counts are sent, nothing else), and the "Themes" switch goes from the automatic ones to the AI's,
 kept with the graph ("Redo" to ask again).
 
+**Copy for an AI** (above the graph): the graph, written as Markdown, goes to the clipboard, to paste into a
+conversation with the AI of your choice (claude.ai, ChatGPT, Le Chat…) and ask about the main references or the
+problems at the interface of the themes. The application sends nothing to an AI. The text holds the origin paper and
+its abstract, the themes shown (automatic or the AI's), each paper (authors, year, title, arXiv/DOI, citations,
+closeness, direct link, most linked papers), the prior and derivative works, then a selection of 15 papers (20 for a
+graph of 100) with their abstracts. Selection: importance of a paper = half closeness to the origin paper, half
+citations (logarithmic scale); each theme gets at least one place, then places according to its weight (sum of the
+importance of its papers), and gives its most important papers. Abstracts come from the library, else arXiv, Semantic
+Scholar, then OpenAlex (by DOI, for older journal papers).
+
 ## Folders
 
 In the library, a row of folders comes before the full list of papers (which stays visible).
@@ -713,7 +723,7 @@ but has not been tried with a real account.
 - Data (SQLite database + one folder per paper) in `~/Library/Application Support/arXivReader` for the app,
   in `library/` when run from source. Elsewhere, only what you ask for: exported notes (Downloads folder) and,
   if you turn the weekly check on, its log (`~/Library/Logs`) and its job (`~/Library/LaunchAgents`).
-- Outgoing connections: arXiv (papers, new papers, new versions), Semantic Scholar (recommendations, related
+- Outgoing connections: arXiv (papers, new papers, new versions), OpenAlex (abstracts of papers by DOI, for "Copy for an AI"), Semantic Scholar (recommendations, related
   papers, arXiv version of a reference on "Look up on arXiv"), zbMATH (citation matcher, when the zbMATH link of a
   reference is hovered or focused), GitHub (once a day, number of the latest version; can be turned off), the chosen
   AI assistant, Zotero if a key is given; `./arxivreader check` also calls each of them, except zbMATH. DOI,

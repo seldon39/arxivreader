@@ -8,7 +8,7 @@ import { assistantName, currentModel, modelLabel } from "./aiproviders.js";
 import { getLanguage, t, tn } from "./i18n.js";
 import { settings } from "./settings.js";
 import { fileInFolder } from "./selection.js";
-import { draggablePaper, droppedPapers, h, icons, mayBePaper, navigation, openRoute, plainTitle, tidyTitle, toast, toastError, wantsNewTab, withMath } from "./util.js";
+import { copyText, draggablePaper, droppedPapers, h, icons, mayBePaper, navigation, openRoute, plainTitle, tidyTitle, toast, toastError, wantsNewTab, withMath } from "./util.js";
 import { typesetTex } from "./math.js";
 
 // dernier graphe et choix, gardés le temps de la session (retour depuis le lecteur : tout est là)
@@ -192,6 +192,8 @@ export async function renderRelated(root, arxivFromRoute = null) {
       h("span", { class: "muted small" }, [authorLine(o.authors), o.year, o.citationsCapped ? t("related.citationsCapped") : tn("related.citations", o.citations),
         tn("related.count", graph.nodes.length)].filter(Boolean).join(" · ")),
       h("span", { class: "spacer" }),
+      graph.builtAt && graph.nodes.length ? h("button", { class: "link-button small", type: "button", title: t("related.share.hint"),
+        onclick: () => shareGraph(o.arxivId, graph.aiThemes && state.source === "ai" ? "ai" : "auto") }, t("related.share")) : "",
       h("button", { class: "link-button small", type: "button", title: t("related.rebuildHint", { date: (graph.builtAt || "").slice(0, 10) }),
         onclick: () => load(o.arxivId, true) }, t("related.rebuild")));
     if (!graph.nodes.length) {
@@ -543,6 +545,31 @@ const lastName = (name) => String(name || "").trim().split(/\s+/).at(-1) || "";
 // panneau de l'article choisi (DETAIL_ROOM, sa hauteur ordinaire : elle change d'un article à l'autre et ne doit pas
 // redessiner le graphe). La liste, à gauche, s'étire ensuite sur toute la colonne (CSS) : elle ne compte pas ici.
 const DETAIL_ROOM = 190;
+// « Copier pour une IA » : le graphe gardé, mis en Markdown par le serveur (thèmes affichés, articles, sélection avec
+// résumés : app/relatedshare.py), va dans le presse-papiers ; rien n'est envoyé à une IA. WebKit n'accepte l'écriture
+// qu'à la suite du clic : la réponse est passée à ClipboardItem sous forme de promesse, sans l'attendre avant
+async function shareGraph(arxivId, source) {
+  toast(t("related.share.busy"), { duration: 30000 }); // remplacé par le message suivant (attente possible de Semantic Scholar)
+  const answer = api.relatedShare(arxivId, source, getLanguage());
+  answer.catch(() => {}); // l'erreur est traitée plus bas
+  const done = (data) => toast(t(!data.missing ? "related.share.done" : data.failed ? "related.share.failed" : "related.share.partial",
+    { n: data.count, k: data.abstracts, missing: data.missing }), { duration: 8000 });
+  try {
+    if (window.ClipboardItem && navigator.clipboard?.write) {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": answer.then((data) => new Blob([data.text], { type: "text/plain" })) })]);
+      done(await answer);
+      return;
+    }
+  } catch { /* refusé, ou réponse en erreur : repris ci-dessous */ }
+  try {
+    const data = await answer;
+    await copyText(data.text);
+    done(data);
+  } catch (error) {
+    toastError(error);
+  }
+}
+
 function graphHeight(grid, box) {
   if (getComputedStyle(grid).gridTemplateColumns.split(" ").length < 2 || !box.clientWidth) return H;
   const bar = document.querySelector(".topbar")?.getBoundingClientRect().height || 0;

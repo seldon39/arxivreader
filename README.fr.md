@@ -238,6 +238,17 @@ connecté, « Thèmes par l'IA » lui demande une fois de choisir et de nommer l
 années et nombres de citations sont envoyés, rien d'autre), et le choix « Thèmes » passe des thèmes automatiques à
 ceux de l'IA, gardés avec le graphe (« Refaire » pour redemander).
 
+**Copier pour une IA** (en haut du graphe) : le graphe mis en texte Markdown va dans le presse-papiers, à coller dans
+une conversation avec l'IA de votre choix (claude.ai, ChatGPT, Le Chat…) pour poser des questions sur les références
+principales ou sur les problèmes à l'interface des thèmes. Rien n'est envoyé à une IA par l'application. Le texte contient
+l'article d'origine et son résumé, les thèmes affichés (automatiques ou de l'IA), chaque article (auteurs, année, titre,
+arXiv/DOI, citations, proximité, lien direct, articles les plus liés), les travaux antérieurs et dérivés, puis une
+sélection de 15 articles (20 pour un graphe de 100) avec leur résumé. Sélection : importance d'un article = moitié
+proximité avec l'article d'origine, moitié citations (échelle logarithmique) ; chaque thème reçoit au moins une place,
+puis des places selon son poids (somme de l'importance de ses articles), et donne ses articles les plus importants.
+Résumés pris dans la bibliothèque, sinon sur arXiv, Semantic Scholar, puis OpenAlex (d'après le DOI, pour les articles
+anciens publiés en revue).
+
 ## Dossiers
 
 Dans la bibliothèque, une rangée de dossiers précède la liste complète des articles (qui reste affichée).
@@ -752,7 +763,7 @@ mais n'a pas été essayée avec un vrai compte.
   l'application, dans `library/` depuis le code source. Ailleurs, seulement ce que vous demandez : notes
   exportées (dossier Téléchargements) et, si vous activez la vérification hebdomadaire, son journal
   (`~/Library/Logs`) et sa tâche (`~/Library/LaunchAgents`).
-- Connexions sortantes : arXiv (articles, nouveautés, nouvelles versions), Semantic Scholar (recommandations,
+- Connexions sortantes : arXiv (articles, nouveautés, nouvelles versions), OpenAlex (résumés d'articles cités par DOI, pour « Copier pour une IA »), Semantic Scholar (recommandations,
   papiers liés, version arXiv d'une référence pour « Chercher sur arXiv »), zbMATH (recherche de citations, quand le
   lien zbMATH d'une référence est survolé ou atteint au clavier), GitHub (une fois par jour, numéro de la dernière
   version ; désactivable), l'assistant IA choisi, Zotero si une clé est donnée ; `./arxivreader check` appelle aussi

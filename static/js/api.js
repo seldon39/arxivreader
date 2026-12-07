@@ -122,6 +122,8 @@ export const api = {
   related: (query, refresh = false, kept = false) => request("POST", "/api/related", { query, refresh, kept }),
   relatedStatus: (id) => request("GET", `/api/related/status?id=${encodeURIComponent(id)}`),
   relatedCancel: (id) => request("POST", "/api/related/cancel", { id }),
+  // graphe gardé mis en Markdown pour une conversation avec une IA (thèmes affichés, sélection avec résumés)
+  relatedShare: (id, source, language) => request("GET", `/api/related/share?id=${encodeURIComponent(id)}&source=${encodeURIComponent(source)}&language=${encodeURIComponent(language)}`),
   // thèmes choisis par l'assistant IA (une demande, parfois d'une minute) ; abandonnable par `signal`
   relatedThemes: (arxivId, model, language, signal) => relatedThemes(arxivId, model, language, signal),
   feed: (view, day) => request("GET", `/api/feed?view=${encodeURIComponent(view)}${day ? `&day=${day}` : ""}`),

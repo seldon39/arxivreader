@@ -1,0 +1,305 @@
+"""Graphe des papiers liés mis en texte (Markdown), à coller dans une conversation avec une IA (bouton « Copier pour une
+IA » de l'onglet Papiers liés). Rien n'est envoyé à une IA ici : le texte va dans le presse-papiers, l'utilisateur le
+colle où il veut (claude.ai, ChatGPT, Le Chat, Claude Code…).
+
+Contenu : l'article d'origine (avec son résumé), les thèmes affichés (automatiques ou choisis par l'IA) et leurs articles
+(auteurs, année, titre, identifiants, citations, proximité, lien direct, articles les plus liés), les travaux antérieurs
+et dérivés, puis une sélection de 15 articles (20 pour un graphe de plus de 40) avec leur résumé.
+
+Sélection : importance d'un article = moitié proximité avec l'article d'origine, moitié citations (échelle
+logarithmique), chacune rapportée au maximum du graphe. Poids d'un thème = somme de l'importance de ses articles. Chaque
+vrai thème reçoit d'abord une place (les plus lourds d'abord, s'il y a moins de places que de thèmes), puis les places
+restantes vont une à une au thème de plus grand poids / (places déjà reçues + 1) (méthode de D'Hondt), sans dépasser
+sa taille ; dans chaque thème, les articles les plus importants.
+
+Résumés : ceux de la bibliothèque, sinon d'arXiv (une requête pour tous), sinon de Semantic Scholar (une requête pour le
+reste), sinon d'OpenAlex d'après le DOI (une requête : Semantic Scholar n'en a pas pour beaucoup d'articles anciens
+publiés en revue) ; gardés en mémoire le temps de la session. Réseau en panne : le texte part sans les résumés manquants.
+"""
+
+import math
+import threading
+
+import httpx
+
+from . import db, s2
+from .config import USER_AGENT
+from .arxiv import fetch_latest, with_retry
+
+OPENALEX = "https://api.openalex.org/works"
+SMALL, LARGE = 15, 20  # articles avec résumé : 15 pour un graphe de 40 articles au plus, 20 au-delà
+_abstracts = {}        # identifiant (S2 ou « arXiv:… ») → résumé, ou "" (aucun) : la session durant
+_lock = threading.Lock()
+
+TEXT = {
+    "fr": {
+        "title": "Papiers liés à « {title} »",
+        "intro": ("Graphe des articles les plus proches de l'article d'origine ci-dessous, construit par arXivReader{date} "
+                  "d'après Semantic Scholar. Proximité d'un article : références communes avec l'article d'origine et "
+                  "articles qui les citent ensemble (co-citations), rapportées à la taille des listes, plus un peu pour un "
+                  "lien direct (score sans maximum fixe : plus il est grand, plus l'article est proche). Deux articles "
+                  "sont liés quand ils ont au moins trois références communes ou que l'un cite l'autre. {n} articles, répartis en thèmes {themes}. Les résumés de {k} d'entre eux sont joints à la fin."),
+        "built": " le {date}", "auto": "automatiques (grappes de liens, nommées d'après les titres)",
+        "ai": "choisis par l'IA ({model})", "none": "(aucun thème distinct : un seul domaine)",
+        "origin": "Article d'origine", "themes": "Articles par thème", "articles": "Articles du graphe",
+        "count": "{n} articles", "central": "article central : {key}",
+        "general": "Général (références de fond)", "others": "Autres", "around": "Autour de {who}",
+        "citations": "{n} citations", "closeness": "proximité {score}", "cites": "cité par l'article d'origine",
+        "cited": "cite l'article d'origine", "linked": "liés : {keys}", "library": "dans la bibliothèque",
+        "prior": "Travaux antérieurs (les plus cités par les articles du graphe)",
+        "derivative": "Travaux dérivés (ceux qui citent le plus d'articles du graphe)",
+        "by": "cité par {n} articles du graphe", "citing": "cite {n} articles du graphe",
+        "selection": "Sélection avec résumés",
+        "rule": ("{k} articles choisis ainsi : importance d'un article = moitié proximité avec l'article d'origine, moitié "
+                 "citations (échelle logarithmique), chacune rapportée au maximum du graphe ; chaque thème reçoit des places "
+                 "selon son poids (somme de l'importance de ses articles), au moins une par thème, puis ses articles les "
+                 "plus importants."),
+        "theme": "thème : {name}", "noabstract": "(résumé non disponible)",
+    },
+    "en": {
+        "title": "Papers related to \"{title}\"",
+        "intro": ("Graph of the papers closest to the origin paper below, built by arXivReader{date} from Semantic Scholar. "
+                  "Closeness of a paper: references shared with the origin paper and papers citing both (co-citations), "
+                  "relative to the lengths of the lists, plus a little for a direct link (score without a fixed maximum: the "
+                  "higher, the closer). Two papers are linked when they share "
+                  "at least three references or one cites the other. {n} papers, grouped into themes {themes}. The "
+                  "abstracts of {k} of them are given at the end."),
+        "built": " on {date}", "auto": "found automatically (link clusters, named from the titles)",
+        "ai": "chosen by AI ({model})", "none": "(no distinct theme: a single field)",
+        "origin": "Origin paper", "themes": "Papers by theme", "articles": "Papers of the graph",
+        "count": "{n} papers", "central": "central paper: {key}",
+        "general": "General (background references)", "others": "Others", "around": "Around {who}",
+        "citations": "{n} citations", "closeness": "closeness {score}", "cites": "cited by the origin paper",
+        "cited": "cites the origin paper", "linked": "linked: {keys}", "library": "in the library",
+        "prior": "Prior works (most cited by the papers of the graph)",
+        "derivative": "Derivative works (citing the most papers of the graph)",
+        "by": "cited by {n} papers of the graph", "citing": "cites {n} papers of the graph",
+        "selection": "Selection with abstracts",
+        "rule": ("{k} papers chosen as follows: importance of a paper = half closeness to the origin paper, half citations "
+                 "(logarithmic scale), each relative to the maximum in the graph; each theme receives places according to "
+                 "its weight (sum of the importance of its papers), at least one per theme, then its most important papers."),
+        "theme": "theme: {name}", "noabstract": "(abstract not available)",
+    },
+}
+
+
+def _clean(text):
+    return " ".join(str(text or "").split())
+
+
+def importance(nodes):
+    """{id: importance} : moitié proximité, moitié log(1 + citations), chacune rapportée au maximum du graphe."""
+    top_score = max((n.get("score") or 0 for n in nodes), default=0) or 1
+    top_cites = max((math.log1p(n.get("citations") or 0) for n in nodes), default=0) or 1
+    return {n["id"]: 0.5 * (n.get("score") or 0) / top_score + 0.5 * math.log1p(n.get("citations") or 0) / top_cites for n in nodes}
+
+
+def select(nodes, themes, theme_of, count):
+    """Articles avec résumé (ids, dans l'ordre du graphe). `themes` : thèmes affichés ({others}…), `theme_of` : {id:
+    rang du thème}. Un article sans thème (graphe d'un seul domaine) compte comme d'un même groupe."""
+    weight = importance(nodes)
+    groups = {}
+    for n in nodes:
+        groups.setdefault(theme_of.get(n["id"]), []).append(n["id"])
+    for members in groups.values():
+        members.sort(key=lambda i: -weight[i])
+    total = {g: sum(weight[i] for i in members) for g, members in groups.items()}
+    real = lambda g: g is not None and g < len(themes) and not themes[g].get("others")  # noqa: E731
+    seats = dict.fromkeys(groups, 0)
+    left = min(count, len(nodes))
+    for g in sorted((g for g in groups if real(g)), key=lambda g: -total[g]):  # une place par vrai thème d'abord
+        if left:
+            seats[g], left = 1, left - 1
+    while left:
+        open_ = [g for g in groups if seats[g] < len(groups[g])]
+        if not open_:
+            break
+        best = max(open_, key=lambda g: (total[g] / (seats[g] + 1), real(g)))
+        seats[best], left = seats[best] + 1, left - 1
+    chosen = {i for g, members in groups.items() for i in members[:seats[g]]}
+    return [n["id"] for n in nodes if n["id"] in chosen]
+
+
+def _from_library(arxiv_ids):
+    if not arxiv_ids:
+        return {}
+    with db.connect() as connection:
+        rows = connection.execute(f"SELECT arxiv_id, abstract FROM papers WHERE arxiv_id IN ({','.join('?' * len(arxiv_ids))})",
+                                  list(arxiv_ids)).fetchall()
+    return {r["arxiv_id"]: _clean(r["abstract"]) for r in rows if _clean(r["abstract"])}
+
+
+def _from_s2(ids, api_key):
+    with httpx.Client(headers=s2.headers(api_key), timeout=30) as client:
+        response = with_retry(s2.paced(lambda: client.post(f"{s2.GRAPH}/paper/batch", params={"fields": "abstract"}, json={"ids": ids}),
+                                       api_key), retry_on=(429, 503, 504))
+        response.raise_for_status()
+        answer = response.json()
+    return {i: _clean(item.get("abstract")) for i, item in zip(ids, answer if isinstance(answer, list) else []) if isinstance(item, dict)}
+
+
+def _from_openalex(dois):
+    """{doi en minuscules: résumé} d'après OpenAlex (index inversé des mots remis en ordre), en une requête (50 DOI)."""
+    wanted = [d for d in dict.fromkeys(d.lower() for d in dois) if "|" not in d and "," not in d][:50]
+    if not wanted:
+        return {}
+    with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30) as client:
+        response = with_retry(lambda: client.get(OPENALEX, params={"filter": "doi:" + "|".join(wanted), "per-page": 50,
+                                                                    "select": "doi,abstract_inverted_index"}), retry_on=(429, 503, 504))
+        response.raise_for_status()
+        results = response.json().get("results") or []
+    found = {}
+    for work in results:
+        index = work.get("abstract_inverted_index") if isinstance(work, dict) else None
+        doi = str(work.get("doi") or "").lower().removeprefix("https://doi.org/") if isinstance(work, dict) else ""
+        if doi and isinstance(index, dict):
+            words = sorted((p, word) for word, places in index.items() for p in places if isinstance(p, int))
+            found[doi] = _clean(" ".join(word for _, word in words))
+    return found
+
+
+def abstracts(papers, api_key=None):
+    """{id: résumé} des articles `papers` ({id, arxivId}) ; "" si aucun n'a été trouvé. Le second élément dit si une
+    source était injoignable (les résumés manquants le sont peut-être pour cela)."""
+    with _lock:
+        found = {p["id"]: _abstracts[p["id"]] for p in papers if p["id"] in _abstracts}
+    wanted = [p for p in papers if p["id"] not in found]
+    failed = False
+    by_arxiv = {p["arxivId"]: p["id"] for p in wanted if p.get("arxivId")}
+    for arxiv_id, text in _from_library(list(by_arxiv)).items():
+        found[by_arxiv.pop(arxiv_id)] = text
+    if by_arxiv:
+        try:
+            for arxiv_id, meta in fetch_latest(list(by_arxiv)).items():
+                if arxiv_id in by_arxiv and _clean(meta.abstract):
+                    found[by_arxiv[arxiv_id]] = _clean(meta.abstract)
+        except Exception:
+            failed = True
+    rest = [p["id"] for p in wanted if p["id"] not in found and not p["id"].startswith("arXiv:")]
+    if rest:
+        try:
+            found.update({i: text for i, text in _from_s2(rest, api_key).items() if text})
+        except Exception:
+            failed = True
+    dois = {p["doi"].lower(): p["id"] for p in wanted if p["id"] not in found and p.get("doi")}
+    if dois:
+        try:
+            found.update({dois[d]: text for d, text in _from_openalex(list(dois)).items() if d in dois and text})
+        except Exception:
+            failed = True
+    if not failed:  # tous demandés : ceux qui manquent n'en ont pas (gardé aussi, pour ne pas redemander)
+        found.update({p["id"]: "" for p in papers if p["id"] not in found})
+    with _lock:
+        _abstracts.update(found)
+    return {p["id"]: found.get(p["id"], "") for p in papers}, failed
+
+
+def _authors(paper, short=False):
+    names = [a for a in paper.get("authors") or [] if a]
+    if not names:
+        return "?"
+    if short and len(names) > 3:
+        return f"{names[0]} et al."
+    return ", ".join(names)
+
+
+def _ids(paper):
+    out = []
+    if paper.get("arxivId"):
+        out.append(f"arXiv:{paper['arxivId']}")
+    if paper.get("doi"):
+        out.append(f"DOI {paper['doi']}")
+    return out
+
+
+def _quote(text):
+    return "> " + text
+
+
+def markdown(graph, source="ai", language="fr", api_key=None):
+    """{text, count, abstracts, missing, failed} : le graphe (annoté par related.annotate) mis en Markdown. `source` :
+    thèmes de l'IA (« ai », s'il y en a) ou automatiques (« auto »), comme la page les montre."""
+    w = TEXT.get(language, TEXT["en"])
+    nodes = graph.get("nodes") or []
+    origin = graph["origin"]
+    ai = source == "ai" and graph.get("aiThemes")
+    themes = (graph["aiThemes"]["themes"] if ai else graph.get("themes")) or []
+    theme_of = {n["id"]: n.get("aiTheme" if ai else "theme") for n in nodes}
+    width = max(2, len(str(len(nodes))))
+    key = {n["id"]: f"p{i + 1:0{width}d}" for i, n in enumerate(nodes)}
+    by_id = {n["id"]: n for n in nodes}
+
+    def name(th):
+        if th.get("others"):
+            return w["general"] if th.get("general") else w["others"]
+        return th.get("name") or w["around"].format(who=th.get("around") or "?")
+
+    count = min(LARGE if len(nodes) > 40 else SMALL, len(nodes))
+    chosen = select(nodes, themes, theme_of, count)
+    texts, failed = abstracts([origin, *(by_id[i] for i in chosen)], api_key)
+
+    links = {}
+    for a, b, strength, *_ in sorted(graph.get("edges") or [], key=lambda e: -(e[2] or 0)):
+        if a in key and b in key:
+            links.setdefault(a, []).append(b)
+            links.setdefault(b, []).append(a)
+
+    def line(n):
+        facts = [*_ids(n), w["citations"].format(n=n.get("citations") or 0), w["closeness"].format(score=n.get("score") or 0)]
+        if n.get("rel") == "ref":
+            facts.append(w["cites"])
+        elif n.get("rel") == "cite":
+            facts.append(w["cited"])
+        near = links.get(n["id"], [])[:5]
+        if near:
+            facts.append(w["linked"].format(keys=", ".join(key[x] for x in near)))
+        if n.get("libraryId"):
+            facts.append(w["library"])
+        return f"- **[{key[n['id']]}]** {_authors(n, True)} ({n.get('year') or '?'}). *{_clean(n.get('title'))}*. " + " · ".join(facts)
+
+    date = (graph.get("builtAt") or "")[:10]
+    kind = w["none"] if not themes else w["ai"].format(model=graph["aiThemes"].get("model") or "?") if ai else w["auto"]
+    out = [f"# {w['title'].format(title=_clean(origin.get('title')))}", "",
+           w["intro"].format(date=w["built"].format(date=date) if date else "", n=len(nodes), themes=kind, k=len(chosen)), "",
+           f"## {w['origin']}", "",
+           f"**{_clean(origin.get('title'))}** — {_authors(origin)} ({origin.get('year') or '?'}). " + " · ".join(_ids(origin)), ""]
+    if texts.get(origin["id"]):
+        out += [_quote(texts[origin["id"]]), ""]
+
+    if themes:
+        out += [f"## {w['themes']}", ""]
+        for i, th in enumerate(themes):
+            members = [n for n in nodes if theme_of.get(n["id"]) == i]
+            if not members:
+                continue
+            head = [w["count"].format(n=len(members))]
+            if th.get("central") in key:
+                head.append(w["central"].format(key=key[th["central"]]))
+            out += [f"### {i + 1}. {name(th)} ({', '.join(head)})", "", *map(line, members), ""]
+        loose = [n for n in nodes if theme_of.get(n["id"]) is None or theme_of[n["id"]] >= len(themes)]
+        if loose:
+            out += [f"### {w['others']}", "", *map(line, loose), ""]
+    else:
+        out += [f"## {w['articles']}", "", *map(line, nodes), ""]
+
+    for part, label, how in (("prior", "prior", "by"), ("derivative", "derivative", "citing")):
+        items = graph.get(part) or []
+        if items:
+            out += [f"## {w[label]}", ""]
+            for p in items:
+                facts = [*_ids(p), w["citations"].format(n=p.get("citations") or 0), w[how].format(n=len(p.get("links") or []))]
+                out.append(f"- {_authors(p, True)} ({p.get('year') or '?'}). *{_clean(p.get('title'))}*. " + " · ".join(facts))
+            out.append("")
+
+    out += [f"## {w['selection']}", "", w["rule"].format(k=len(chosen)), ""]
+    for i in chosen:
+        n = by_id[i]
+        rank = theme_of.get(i)
+        facts = [f"{_authors(n, True)} ({n.get('year') or '?'})", *_ids(n)]
+        if themes and rank is not None and rank < len(themes):
+            facts.append(w["theme"].format(name=name(themes[rank])))
+        out += [f"### [{key[i]}] {_clean(n.get('title'))}", "", " · ".join(facts), "", _quote(texts.get(i) or w["noabstract"]), ""]
+
+    missing = sum(1 for i in chosen if not texts.get(i))
+    return {"text": "\n".join(out).rstrip() + "\n", "count": len(nodes), "abstracts": len(chosen) - missing, "missing": missing,
+            "failed": failed}

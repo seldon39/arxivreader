@@ -73,6 +73,8 @@ finished work or steps not yet made into an issue.
 - Themes in related-papers graphs (link clusters named from titles, a homogeneous field kept as one theme, background
   references apart), "Themes by AI" when an assistant is connected, and 100 papers per graph with a Semantic Scholar
   key (40 without): done in 1.16.0.
+- "Copy for an AI" on related papers (graph as Markdown, with the abstracts of 15 to 20 papers chosen by theme), to
+  ask any AI about the main references and the problems at the interface of the themes: done in 1.17.0.
 - [#12](https://github.com/seldon39/arxivreader/issues/12) Cancelling a related-papers build should interrupt
   the request in flight.
 

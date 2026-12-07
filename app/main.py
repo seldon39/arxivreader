@@ -28,7 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import (ai, aithemes, alerts, annotations, bibtex, bookjob, check, notesync, safety, citations, crossrefs, db, export, feed, feedprune, folders, fulltext, journals, latexml, library, localpdf, onboarding, profile, providers, related, texfile,
+from . import (ai, aithemes, alerts, annotations, bibtex, bookjob, check, notesync, safety, citations, crossrefs, db, export, feed, feedprune, folders, fulltext, journals, latexml, library, localpdf, onboarding, profile, providers, related, relatedshare, texfile,
                relevance, search, texexport, updates, zotero)
 from .arxiv import ArxivError, fetch_metadata, paper_key, parse_arxiv_id, strip_subject_class
 from .config import HOST, PORT, STATIC, TOKEN, TOKEN_FILE
@@ -1445,6 +1445,20 @@ class RelatedCancel(BaseModel):
 @app.post("/api/related/cancel")
 def related_cancel(body: RelatedCancel):
     return related.cancel(body.id[:100])
+
+
+@app.get("/api/related/share")
+async def related_share(id: str, source: str = "ai", language: str = ""):
+    """Graphe gardé mis en Markdown pour une conversation avec une IA (bouton « Copier pour une IA ») : thèmes tels que la
+    page les montre (`source` : ai ou auto), articles, et une sélection avec résumés (relatedshare.py). Rien n'est envoyé
+    à une IA : la page copie le texte, l'utilisateur le colle où il veut. Résumés demandés à arXiv et Semantic Scholar."""
+    graph = await run_in_threadpool(related.kept, related.normalize(id[:100]))
+    if graph is None:
+        return JSONResponse({"error": "No kept graph", "code": "no-graph"}, status_code=404)
+    graph = await run_in_threadpool(related.annotate, graph)
+    settings = db.get_settings()
+    language = language if language in relatedshare.TEXT else settings.get("language", "fr")
+    return await run_in_threadpool(relatedshare.markdown, graph, "auto" if source == "auto" else "ai", language, _s2_key(settings))
 
 
 @app.post("/api/search")
