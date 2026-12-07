@@ -1,0 +1,31 @@
+app/texstructure.py
+  s_a838f9eccd6db6::t_0f3b8b8b52ee74 338-348,365
+tests/test_related.py
+  s_a838f9eccd6db6::t_0f3b8b8b52ee74 428
+app/crosscheck.py
+  s_a838f9eccd6db6::t_0f3b8b8b52ee74 31,174-176,181
+app/localpdf.py
+  s_a838f9eccd6db6::t_0f3b8b8b52ee74 42
+tests/test_texstructure.py
+  s_a838f9eccd6db6::t_0f3b8b8b52ee74 349-352
+app/related.py
+  s_a838f9eccd6db6::t_0f3b8b8b52ee74 201,203-204
+tests/test_crosscheck.py
+  s_a838f9eccd6db6::t_0f3b8b8b52ee74 117-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9629e9e21a8a13e78e30b18c3dbe44a5a670f0c0",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
