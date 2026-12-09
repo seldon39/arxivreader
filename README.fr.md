@@ -416,7 +416,7 @@ elle n'est pas sélectionnée avec lui et ne déplace pas les surlignages.
 ## Versions d'un article
 
 Chaque version arXiv d'un article garde son texte, ses notes et ses réponses IA. Dans le lecteur, la pastille
-« arXiv:ID · version n » (info-bulle « Versions de cet article sur arXiv ») ouvre un menu qui liste toutes les versions, de la
+« arXiv:ID · version n » (dans la ligne de l'article, en tête du HTML et sur une ligne au-dessus du PDF) (info-bulle « Versions de cet article sur arXiv ») ouvre un menu qui liste toutes les versions, de la
 dernière à la 1, avec leur nombre de notes et de réponses IA, et indique celle en cours de lecture, la dernière et
 celles à télécharger. Choisir une version l'ouvre ; une version absente de cet ordinateur est téléchargée en
 arrière-plan. Si arXiv ne répond pas, le menu ne montre que les versions de cet ordinateur.

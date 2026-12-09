@@ -122,14 +122,19 @@ export async function renderRelated(root, arxivFromRoute = null) {
       if (pending.id) api.relatedCancel(pending.id).catch(() => {});
       cancel.disabled = true;
     });
+    // références prises chez OpenAlex (article récent) : la phrase principale le dit, l'étape reste courte
+    const label = document.createTextNode("");
     const showStep = (view) => {
+      if (view.step === "openalex") pending.openalex = true;
+      label.textContent = t(pending.openalex ? "related.buildingOpenalex" : "related.building");
       const key = `related.step.${view.step}`;
       step.textContent = t(key) !== key ? t(key, { done: view.done, total: view.total }) : "";
     };
     pending.onProgress = showStep;
+    label.textContent = t(pending.openalex ? "related.buildingOpenalex" : "related.building");
     if (pending.view) showStep(pending.view);
     status.replaceChildren(h("div", { class: "related-building" },
-      h("span", { class: "busy" }, h("span", { class: "spinner" }), t("related.building")), step, cancel));
+      h("span", { class: "busy" }, h("span", { class: "spinner" }), label), step, cancel));
     try { await pending.promise; } catch { /* erreur montrée ci-dessous */ }
     if (!mounted || (state.pending && state.pending !== pending)) return; // page quittée : l'adresse de la page ouverte ne change pas
     build.disabled = false;

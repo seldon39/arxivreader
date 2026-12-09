@@ -396,6 +396,7 @@ does not move highlights.
 ## Versions of a paper
 
 Each arXiv version of a paper keeps its own text, notes and AI answers. In the reader, the chip "arXiv:ID · version n"
+(in the line of the paper, at the top of the HTML and on one line above the PDF)
 (tooltip "Versions of this paper on arXiv") opens a menu listing every version, from the latest down to 1, with its number of
 notes and AI answers, and marking the one being read, the latest and those still to download. Choosing a version opens
 it; one that is not on this computer is downloaded in the background. If arXiv does not answer, the menu shows only

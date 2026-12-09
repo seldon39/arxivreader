@@ -297,6 +297,13 @@ a.button.primary { text-decoration: none; }
 .reader[data-view="pdf"] .paper:not(.pdf-view), .reader:not([data-view="pdf"]) .pdf-view, .reader[data-view="pdf"] .html-only { display: none; }
 .reader[data-view="pdf"] .find-dock, .reader.tex-only .html-only { display: none; }
 .pdf-view .pdf-frame { height: calc(100vh - var(--topbar-h) - var(--toolbar-h) - 24px); height: calc(100dvh - var(--topbar-h) - var(--toolbar-h) - 24px); }
+/* bande de l'article au-dessus du PDF : une ligne (défile de côté si trop longue), le PDF prend le reste de la hauteur */
+.paper.pdf-view { display: flex; flex-direction: column; height: calc(100vh - var(--topbar-h) - var(--toolbar-h) - 14px);
+  height: calc(100dvh - var(--topbar-h) - var(--toolbar-h) - 14px); box-sizing: border-box; padding-top: 4px; }
+.paper.pdf-view > .pdf-frame { flex: 1 1 auto; min-height: 0; height: auto; }
+.paper-meta.pdf-meta { flex: none; margin: 0 2px 4px; font-size: 12px; line-height: 1.4; white-space: nowrap; overflow-x: auto;
+  scrollbar-width: none; }
+.paper-meta.pdf-meta::-webkit-scrollbar { display: none; }
 
 /* Article lu dans le PDF (pas de version HTML) */
 .paper.pdf-mode { max-width: none; padding: 10px 12px 0; }

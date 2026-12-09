@@ -420,7 +420,7 @@ class Reader {
     // à l'ouverture (vue PDF gardée), l'annotateur n'existe pas encore : PdfNotes créé juste après lui
     if (this.annotator) this.pdfNotes = this.makePdfNotes();
     this.pdf.onJump(() => this.rememberPlace());  // lien interne du PDF ([12], Theorem 3.4) : l'endroit quitté est gardé
-    this.pdfView = h("div", { class: "paper pdf-mode pdf-view" }, this.pdf.frame);
+    this.pdfView = h("div", { class: "paper pdf-mode pdf-view" }, this.metaStrip({ pdf: true }), this.pdf.frame);
     this.scroller.append(this.pdfView);
     this.followPdf();
   }
@@ -576,18 +576,7 @@ class Reader {
     this.proofBar = h("div", { class: "proof-dock", hidden: true }, this.proofLink);
     this.scroller = h("div", { class: "paper-scroll" }, this.proofBar, this.article, this.backButton);
 
-    const meta = h("div", { class: "paper-meta" },
-      paper.primary_category && h("span", { class: "chip category" }, paper.primary_category),
-      ...paper.categories.filter((c) => c !== paper.primary_category).map((c) => h("span", { class: "chip" }, c)),
-      paper.arxiv_id && this.versionChip(),
-      (paper.updated || paper.published) && h("span", { class: "chip" }, formatDate(paper.updated || paper.published)),
-      paper.source === "local-pdf" && paper.comment && h("span", { class: "chip", title: t("reader.localPdf") }, paper.comment),
-      (paper.source === "local-pdf" || this.texFile) && h("button", { class: "chip chip-button", type: "button", onclick: () => this.editMeta() }, t("reader.editMeta")),
-      h("span", { class: "chip" }, t(`reader.source.${paper.source}`)),
-      paper.doi && h("a", { class: "chip", href: `https://doi.org/${paper.doi}`, target: "_blank", rel: "noopener noreferrer" }, `DOI ${paper.doi}`),
-      ...this.paperFindLinks(paper),
-    );
-    this.article.append(meta);
+    this.article.append(this.metaStrip());
     if (paper.archived_of) {
       this.article.append(h("p", { class: "version-notice" }, t(paper.version > paper.mainVersion ? "reader.archivedNewer" : "reader.archived", { k: paper.version }), " ",
         h("a", { href: `#/paper/${encodeURIComponent(paper.archived_of)}` }, t("reader.version", { v: paper.mainVersion }))));
@@ -780,6 +769,26 @@ class Reader {
     });
     handle.addEventListener("dblclick", () => commit(null));
     return handle;
+  }
+
+  // Bande de l'article (catégories, version et menu des versions, date, liens, BibTeX) : en tête du HTML, et sur une
+  // ligne au-dessus du PDF (`pdf`) avec, pour une version archivée, le lien vers la version principale
+  metaStrip({ pdf = false } = {}) {
+    const paper = this.paper;
+    return h("div", { class: pdf ? "paper-meta pdf-meta" : "paper-meta" },
+      paper.primary_category && h("span", { class: "chip category" }, paper.primary_category),
+      ...paper.categories.filter((c) => c !== paper.primary_category).map((c) => h("span", { class: "chip" }, c)),
+      paper.arxiv_id && this.versionChip(),
+      (paper.updated || paper.published) && h("span", { class: "chip" }, formatDate(paper.updated || paper.published)),
+      paper.source === "local-pdf" && paper.comment && h("span", { class: "chip", title: t("reader.localPdf") }, paper.comment),
+      (paper.source === "local-pdf" || this.texFile) && h("button", { class: "chip chip-button", type: "button", onclick: () => this.editMeta() }, t("reader.editMeta")),
+      !pdf && h("span", { class: "chip" }, t(`reader.source.${paper.source}`)), // « arXiv HTML »… : sans objet dans le PDF
+      paper.doi && h("a", { class: "chip", href: `https://doi.org/${paper.doi}`, target: "_blank", rel: "noopener noreferrer" }, `DOI ${paper.doi}`),
+      ...this.paperFindLinks(paper),
+      pdf && paper.archived_of && h("a", { class: "chip", href: `#/paper/${encodeURIComponent(paper.archived_of)}`,
+        title: t(paper.version > paper.mainVersion ? "reader.archivedNewer" : "reader.archived", { k: paper.version }) },
+        t("reader.version", { v: paper.mainVersion })),
+    );
   }
 
   // « arXiv:ID · version n » : menu des versions de l'article (chacune a ses notes) ; la pastille tourne pendant
