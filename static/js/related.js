@@ -8,7 +8,7 @@ import { assistantName, currentModel, modelLabel } from "./aiproviders.js";
 import { getLanguage, t, tn } from "./i18n.js";
 import { settings } from "./settings.js";
 import { fileInFolder } from "./selection.js";
-import { copyText, draggablePaper, droppedPapers, h, icons, mayBePaper, navigation, openRoute, plainTitle, tidyTitle, toast, toastError, wantsNewTab, withMath } from "./util.js";
+import { copyText, draggablePaper, droppedPapers, h, icons, mayBePaper, navigation, openRoute, plainTitle, tidyTitle, toast, toastError, withMath } from "./util.js";
 import { typesetTex } from "./math.js";
 
 // dernier graphe et choix, gardés le temps de la session (retour depuis le lecteur : tout est là)
@@ -495,15 +495,15 @@ export async function renderRelated(root, arxivFromRoute = null) {
         h("span", { class: "button-icon", html: icons.external }), t("related.onS2"))];
     }
     const read = h("button", { class: "button small-button primary", type: "button" }, t("feed.read"));
-    read.addEventListener("click", async (event) => {
-      const newTab = wantsNewTab(event);
+    // toujours dans un nouvel onglet, affiché aussitôt : le graphe reste ouvert derrière
+    read.addEventListener("click", async () => {
       const id = n.libraryId || n.readId;
-      if (id) { openRoute(`#/paper/${encodeURIComponent(id)}`, newTab, event.shiftKey); return; }
+      if (id) { openRoute(`#/paper/${encodeURIComponent(id)}`, true, true); return; }
       read.disabled = true;
       try {
         const paper = await api.importPaper(n.arxivId, false, { title: n.title, authors: n.authors || [] });
         n.readId = paper.id;
-        openRoute(`#/paper/${encodeURIComponent(paper.id)}`, newTab, event.shiftKey);
+        openRoute(`#/paper/${encodeURIComponent(paper.id)}`, true, true);
       } catch (error) { toastError(error); } finally { read.disabled = false; }
     });
     const add = h("button", { class: "button small-button", type: "button", disabled: Boolean(n.libraryId) },

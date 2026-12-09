@@ -205,7 +205,7 @@ API does not support them: DOI, ORCID, MSC/ACM classes, license. At most one req
 The "Related papers" tab (in the spirit of Connected Papers) shows the papers closest to a paper (100 with a
 Semantic Scholar API key, 40 without; a graph kept from before the key is rebuilt when opened), chosen by
 its arXiv link, from the library (menu, or the ⊙ button of each card), from the reader (graph button of the toolbar:
-a new tab), or dropped in the frame. Candidates: its
+a new tab), or dropped in the frame; "Read the paper" opens the chosen paper in a new tab. Candidates: its
 references, the papers citing it and those these neighbours often cite (Semantic Scholar; for a recent paper whose
 references Semantic Scholar does not have yet, those of OpenAlex, found again on Semantic Scholar; for a paper
 Semantic Scholar does not know, its references and the papers citing it from OpenAlex; the line of the paper says so); closeness: shared
