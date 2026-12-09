@@ -193,8 +193,9 @@ export async function renderRelated(root, arxivFromRoute = null) {
     const o = graph.origin;
     const head = h("div", { class: "related-origin" },
       h("h2", {}, withMath(tidyTitle(o.title))),
-      h("span", { class: "muted small" }, [authorLine(o.authors), o.year, o.citationsCapped ? t("related.citationsCapped") : tn("related.citations", o.citations),
-        tn("related.count", graph.nodes.length)].filter(Boolean).join(" · ")),
+      h("span", { class: "muted small", title: o.refsFrom === "openalex" ? t("related.refsOpenalex.hint") : null },
+        [authorLine(o.authors), o.year, o.citationsCapped ? t("related.citationsCapped") : tn("related.citations", o.citations),
+          tn("related.count", graph.nodes.length), o.refsFrom === "openalex" ? t("related.refsOpenalex") : ""].filter(Boolean).join(" · ")),
       h("span", { class: "spacer" }),
       graph.builtAt && graph.nodes.length ? h("button", { class: "link-button small", type: "button", title: t("related.share.hint"),
         onclick: () => shareGraph(o.arxivId, graph.aiThemes && state.source === "ai" ? "ai" : "auto",

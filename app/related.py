@@ -395,20 +395,54 @@ def _ids(item):
     return [r["paperId"] for r in found or [] if isinstance(r, dict) and r.get("paperId")]
 
 
+def _openalex_refs(client, arxiv_id, origin, api_key):
+    """Références d'un article selon OpenAlex, retrouvées chez Semantic Scholar (lignes comme celles de /references),
+    quand Semantic Scholar n'en a aucune (article tout récent : ses références arrivent après quelques jours ou
+    semaines). `origin["refsFrom"]` = "openalex" si elles servent. [] si OpenAlex n'en a pas ou ne répond pas."""
+    from . import crosscheck  # crosscheck importe ce module
+    _step("openalex")
+    try:
+        dois = crosscheck.references([f"10.48550/arxiv.{arxiv_id.lower()}", origin.get("doi")])
+    except (httpx.HTTPError, OSError, ValueError):
+        return []
+    if not dois:
+        return []
+    prefix = "10.48550/arxiv."
+    ids = [f"ARXIV:{d[len(prefix):]}" if d.startswith(prefix) else f"DOI:{d}" for d in dois]
+    rows = [{"citedPaper": item} for item in _batch(client, ids, FIELDS, api_key, "openalex") if item and item.get("paperId")]
+    if rows:
+        origin["refsFrom"] = "openalex"
+    return rows
+
+
 def fetch(arxiv_id, api_key=None):
     """Données de Semantic Scholar : l'article, ses voisins directs (ses références, les articles qui le citent)
-    et les articles souvent cités par ces voisins (voisins de second niveau), avec les références de chacun."""
+    et les articles souvent cités par ces voisins (voisins de second niveau), avec les références de chacun. Sans
+    aucune référence chez Semantic Scholar (article tout récent, ou pas encore connu) : celles d'OpenAlex, retrouvées
+    chez Semantic Scholar (_openalex_refs)."""
     _step("origin")
     origin = _origin(arxiv_id)
     headers = s2.headers(api_key)
     with httpx.Client(headers=headers, timeout=60) as client:
         pid = f"arXiv:{arxiv_id}"
         _step("references")
-        refs = _get(client, f"{S2}/paper/{pid}/references", api_key, limit=1000, fields=FIELDS).get("data") or []
-        if not api_key:
-            _wait(UNKEYED_PAUSE)
-        _step("citations")
-        cites = _get(client, f"{S2}/paper/{pid}/citations", api_key, limit=1000, fields=FIELDS).get("data") or []
+        try:
+            refs = _get(client, f"{S2}/paper/{pid}/references", api_key, limit=1000, fields=FIELDS).get("data") or []
+            known = True
+        except RelatedError as error:
+            if str(error) != "not-found":
+                raise
+            refs, known = [], False  # article inconnu de Semantic Scholar (tout récent) : OpenAlex peut-être
+        if not any(isinstance(r, dict) and isinstance(r.get("citedPaper"), dict) and r["citedPaper"].get("paperId") for r in refs):
+            refs = _openalex_refs(client, arxiv_id, origin, api_key) or refs
+            if not refs and not known:
+                raise RelatedError("not-found")
+        cites = []
+        if known:
+            if not api_key:
+                _wait(UNKEYED_PAUSE)
+            _step("citations")
+            cites = _get(client, f"{S2}/paper/{pid}/citations", api_key, limit=1000, fields=FIELDS).get("data") or []
         candidates = {}
         for rel, rows, key in (("ref", refs, "citedPaper"), ("cite", cites, "citingPaper")):
             for row in rows:

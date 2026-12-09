@@ -137,7 +137,8 @@ linked papers set aside, names, determinism whatever `PYTHONHASHSEED`), `tests/t
 `tests/test_related.py` the 40 / 100 paper limit; `tests/test_relatedshare.py` the text of "Copy for an AI" (selection weighted by
 theme, pins, sources of the abstracts, network down), `tests/test_crosscheck.py` the check against OpenAlex (OpenAlex and
 doi.org simulated: differences reported, DOI replaced only when confirmed, title changed at publication, other
-alphabets) and `MergeByIdentifier` in `tests/test_related.py` the merge by DOI / arXiv id and the author names. The algorithm was tuned on graphs labelled by hand; change its
+alphabets) and `MergeByIdentifier` in `tests/test_related.py` the merge by DOI / arXiv id and the author names; `Related` there also
+covers the references taken from OpenAlex when Semantic Scholar has none. The algorithm was tuned on graphs labelled by hand; change its
 constants (`themes.py`, top of the file) only after checking on several real graphs, homogeneous and mixed.
 
 There are no automated interface tests yet ([#9](https://github.com/seldon39/arxivreader/issues/9)): check

@@ -145,6 +145,24 @@ class Check(unittest.TestCase):
         crosscheck.check([p])
         self.assertEqual(len(self.calls), 1)  # fiches gardées : aucune nouvelle requête
 
+    def test_references_of_a_recent_paper(self):
+        """Références d'après OpenAlex : la première œuvre connue avec des références ; DOI dans l'ordre, sans celles
+        qui n'en ont pas."""
+        works = {"10.48550/arxiv.2612.02937": {"id": "https://openalex.org/W1",
+                                               "referenced_works": ["https://openalex.org/W10", "https://openalex.org/W11", "https://openalex.org/W12"]}}
+        dois = {"W10": "https://doi.org/10.1007/BF02392024", "W12": "https://doi.org/10.48550/arXiv.1003.2523"}
+
+        def get(url, params=None, **_):
+            self.calls.append((url, params))
+            kind, _, value = params["filter"].partition(":")
+            if kind == "doi":
+                return Response({"results": [works[value]] if value in works else []})
+            return Response({"results": [{"id": f"https://openalex.org/{w}", "doi": dois.get(w)} for w in value.split("|")]})
+        with mock.patch("httpx.Client.get", side_effect=get):
+            self.assertEqual(crosscheck.references(["10.1/unknown", "10.48550/arxiv.2612.02937"]),
+                             ["10.1007/bf02392024", "10.48550/arxiv.1003.2523"])
+            self.assertEqual(crosscheck.references(["10.1/unknown"]), [])
+
     def test_openalex_down(self):
         with mock.patch("httpx.Client.get", side_effect=crosscheck.httpx.ConnectError("down")):
             self.assertEqual(crosscheck.check([paper("A", "Random Matrices", 1991, 4526, doi="10.1/a")]), ({}, True))

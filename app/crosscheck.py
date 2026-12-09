@@ -75,6 +75,34 @@ def works(dois):
         return {d: _works.get(d) for d in wanted}
 
 
+def references(dois, limit=1000):
+    """DOI (minuscules) des références d'une œuvre selon OpenAlex : la première des `dois` qu'il connaît avec des
+    références, dans l'ordre d'OpenAlex ; [] s'il n'en connaît pas. Repli du graphe des articles liés quand Semantic
+    Scholar n'a pas encore les références d'un article tout récent. Une requête pour l'œuvre, une par lot de 50
+    références (leurs DOI) ; les références sans DOI (livres anciens…) sont laissées. Panne : httpx/OSError/ValueError."""
+    with _client() as client:
+        listed = []
+        for doi in dict.fromkeys(d.lower() for d in dois if d and "|" not in d and "," not in d):
+            response = with_retry(lambda: client.get(OPENALEX, params={"filter": f"doi:{doi}", "select": "id,referenced_works"}),
+                                  retry_on=(429, 503, 504))
+            response.raise_for_status()
+            work = next(iter(response.json().get("results") or []), None)
+            listed = [str(w).rsplit("/", 1)[-1] for w in (work or {}).get("referenced_works") or [] if isinstance(w, str)]
+            if listed:
+                break
+        listed = list(dict.fromkeys(w for w in listed if w[:1] == "W" and w[1:].isdigit()))[:limit]
+        found = {}
+        for start in range(0, len(listed), 50):
+            chunk = listed[start:start + 50]
+            response = with_retry(lambda: client.get(OPENALEX, params={"filter": "openalex_id:" + "|".join(chunk), "per-page": 100,
+                                                                        "select": "id,doi"}), retry_on=(429, 503, 504))
+            response.raise_for_status()
+            for item in response.json().get("results") or []:
+                if isinstance(item, dict) and item.get("doi"):
+                    found[str(item.get("id") or "").rsplit("/", 1)[-1]] = str(item["doi"]).lower().removeprefix("https://doi.org/")
+    return [found[w] for w in listed if w in found]
+
+
 def abstract_of(work):
     """Résumé d'une fiche d'OpenAlex (index inversé des mots remis en ordre), ou ""."""
     index = work.get("abstract_inverted_index") if isinstance(work, dict) else None

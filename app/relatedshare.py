@@ -34,6 +34,8 @@ _lock = threading.Lock()
 TEXT = {
     "fr": {
         "title": "Papiers liés à « {title} »",
+        "openalexRefs": (" Les références de l'article d'origine viennent d'OpenAlex : Semantic Scholar ne les avait pas "
+                         "encore (article récent) ; celles sans DOI manquent."),
         "intro": ("Graphe des articles les plus proches de l'article d'origine ci-dessous, construit par arXivReader{date} "
                   "d'après Semantic Scholar. Proximité d'un article : références communes avec l'article d'origine et "
                   "articles qui les citent ensemble (co-citations), rapportées à la taille des listes, plus un peu pour un "
@@ -78,6 +80,8 @@ TEXT = {
     },
     "en": {
         "title": "Papers related to \"{title}\"",
+        "openalexRefs": (" The references of the origin paper come from OpenAlex: Semantic Scholar did not have them yet "
+                         "(recent paper); those without a DOI are missing."),
         "intro": ("Graph of the papers closest to the origin paper below, built by arXivReader{date} from Semantic Scholar. "
                   "Closeness of a paper: references shared with the origin paper and papers citing both (co-citations), "
                   "relative to the lengths of the lists, plus a little for a direct link (score without a fixed maximum: "
@@ -314,7 +318,8 @@ def markdown(graph, source="ai", language="fr", api_key=None, pinned=()):
     date = (graph.get("builtAt") or "")[:10]
     kind = w["none"] if not themes else w["ai"].format(model=graph["aiThemes"].get("model") or "?") if ai else w["auto"]
     out = [f"# {w['title'].format(title=_clean(origin.get('title')))}", "",
-           w["intro"].format(date=w["built"].format(date=date) if date else "", n=len(nodes), themes=kind), "",
+           w["intro"].format(date=w["built"].format(date=date) if date else "", n=len(nodes), themes=kind)
+           + (w["openalexRefs"] if origin.get("refsFrom") == "openalex" else ""), "",
            w["limits"].format(k=len(chosen)), "", w["unchecked"] if unchecked else w["checked"], "",
            f"## {w['origin']}", ""]
     text, source = texts[origin["id"]]

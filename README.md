@@ -205,7 +205,9 @@ API does not support them: DOI, ORCID, MSC/ACM classes, license. At most one req
 The "Related papers" tab (in the spirit of Connected Papers) shows the papers closest to a paper (100 with a
 Semantic Scholar API key, 40 without; a graph kept from before the key is rebuilt when opened), chosen by
 its arXiv link, from the library (menu, or the ⊙ button of each card), or dropped in the frame. Candidates: its
-references, the papers citing it and those these neighbours often cite (Semantic Scholar); closeness: shared
+references, the papers citing it and those these neighbours often cite (Semantic Scholar; for a recent paper whose
+references Semantic Scholar does not have yet, those of OpenAlex, found again on Semantic Scholar, and the line of
+the paper says so); closeness: shared
 references and papers citing them together, relative to the size of the lists (a classic cited everywhere does
 not crowd out a close work). Before the computation, the records of one paper are merged: same arXiv id, or same
 DOI (case ignored) with close years and titles or the same authors, whatever the year; an author's names are
@@ -734,7 +736,7 @@ but has not been tried with a real account.
 - Data (SQLite database + one folder per paper) in `~/Library/Application Support/arXivReader` for the app,
   in `library/` when run from source. Elsewhere, only what you ask for: exported notes (Downloads folder) and,
   if you turn the weekly check on, its log (`~/Library/Logs`) and its job (`~/Library/LaunchAgents`).
-- Outgoing connections: arXiv (papers, new papers, new versions), OpenAlex (abstracts and records of papers by DOI, for "Copy for an AI"), doi.org (whether a DOI exists, same feature), Semantic Scholar (recommendations, related
+- Outgoing connections: arXiv (papers, new papers, new versions), OpenAlex (abstracts and records of papers by DOI, for "Copy for an AI"; references of a recent paper unknown to Semantic Scholar), doi.org (whether a DOI exists, same feature), Semantic Scholar (recommendations, related
   papers, arXiv version of a reference on "Look up on arXiv"), zbMATH (citation matcher, when the zbMATH link of a
   reference is hovered or focused), GitHub (once a day, number of the latest version; can be turned off), the chosen
   AI assistant, Zotero if a key is given; `./arxivreader check` also calls each of them, except zbMATH. DOI,
