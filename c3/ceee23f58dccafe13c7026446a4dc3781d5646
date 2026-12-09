@@ -1,0 +1,21 @@
+ROADMAP.md
+  s_a838f9eccd6db6::t_07473fa76bbaa3 80
+app/version.py
+  s_a838f9eccd6db6::t_7a9a13b8a9ea06 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c3ceee23f58dccafe13c7026446a4dc3781d5646",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
