@@ -1,0 +1,56 @@
+static/js/i18n.js
+  s_a838f9eccd6db6::t_b5135e58a851ad 528,1630
+  s_a838f9eccd6db6::t_b586a4c118bdcd 477-479,1579-1581
+  s_a838f9eccd6db6::t_f73699af51dc2d 485-489,1587-1591
+app/crosscheck.py
+  s_a838f9eccd6db6::t_666cda4dda2ce9 78-88,90-91,93-100,102,107-118
+app/related.py
+  s_a838f9eccd6db6::t_666cda4dda2ce9 398-401,406-407,409,416-420,428-429,444-446,448,450,470
+  s_a838f9eccd6db6::t_b48773f90cf232 358-359,402-404,410-412,414,422,447,449,451-454
+README.fr.md
+  s_a838f9eccd6db6::t_0f87812b387169 216-217
+  s_a838f9eccd6db6::t_35cd73e6606f2c 220-221,780
+ROADMAP.md
+  s_a838f9eccd6db6::t_0f87812b387169 81-82
+  s_a838f9eccd6db6::t_35cd73e6606f2c 80
+static/js/related.js
+  s_a838f9eccd6db6::t_b586a4c118bdcd 125-126,128,130-131,136,203,205-206
+  s_a838f9eccd6db6::t_f73699af51dc2d 441
+  s_a838f9eccd6db6::t_b48773f90cf232 213-214,216
+tests/test_crosscheck.py
+  s_a838f9eccd6db6::t_6fe21f2f397c35 148-150,160-165,168-172
+app/relatedshare.py
+  s_a838f9eccd6db6::t_b586a4c118bdcd 37-38,85-86,326
+tests/test_related.py
+  s_a838f9eccd6db6::t_274bc81bfcaa05 140,160-161,191-205
+  s_a838f9eccd6db6::t_8aa7075729cd66 182
+  s_a838f9eccd6db6::t_6fe21f2f397c35 141-142,155-156,168,171,176-178,180-181,183-186,190
+  s_a838f9eccd6db6::t_1e6e5b77135760 143
+  s_a838f9eccd6db6::t_441004b025daea 31
+CONTRIBUTING.md
+  s_a838f9eccd6db6::t_1871b1fc8a0c14 141
+static/js/reader.js
+  s_a838f9eccd6db6::t_536956cf7ffc40 559-561
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_50303fe6496716 238
+  s_a838f9eccd6db6::t_0f87812b387169 64
+README.md
+  s_a838f9eccd6db6::t_0f87812b387169 207-208
+  s_a838f9eccd6db6::t_35cd73e6606f2c 210-211,741
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1fff582958595cbc59bb43329d40bfafe5056d78",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
