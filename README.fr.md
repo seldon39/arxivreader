@@ -215,7 +215,7 @@ L'onglet « Papiers liés » (à la manière de Connected Papers) montre les art
 article (100 avec une clé d'API Semantic Scholar, 40 sans ; un graphe gardé d'avant la clé est reconstruit à
 l'ouverture), choisi par son lien arXiv, dans la bibliothèque (menu, ou bouton ⊙ de chaque carte), depuis le lecteur (bouton graphe de la barre
 d'outils : nouvel onglet), ou glissé dans le
-cadre ; « Lire l'article » ouvre l'article choisi dans un nouvel onglet. Candidats : ses références, les articles qui le citent et ceux que ces voisins citent souvent (Semantic
+cadre ; « Lire l'article » et « Partir de cet article » ouvrent un nouvel onglet. Candidats : ses références, les articles qui le citent et ceux que ces voisins citent souvent (Semantic
 Scholar ; pour un article récent dont Semantic Scholar n'a pas encore les références, celles d'OpenAlex, retrouvées
 chez Semantic Scholar ; pour un article que Semantic Scholar ne connaît pas, ses références et les articles qui le
 citent d'après OpenAlex ; la ligne de l'article le dit) ; proximité : références communes et articles qui les citent ensemble, rapportées à la taille des

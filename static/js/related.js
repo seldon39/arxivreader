@@ -527,7 +527,10 @@ export async function renderRelated(root, arxivFromRoute = null) {
         refresh();
       } catch (error) { toastError(error); } finally { file.disabled = false; }
     }));
-    const from = h("a", { class: "button small-button", href: `#/related/${encodeURIComponent(n.arxivId)}` }, t("related.startHere"));
+    // son propre graphe, dans un nouvel onglet affiché aussitôt : celui-ci reste ouvert derrière
+    const route = `#/related/${encodeURIComponent(n.arxivId)}`;
+    const from = h("a", { class: "button small-button", href: route,
+      onclick: (event) => { event.preventDefault(); openRoute(route, true, true); } }, t("related.startHere"));
     return [read, add, file, from];
   }
 
