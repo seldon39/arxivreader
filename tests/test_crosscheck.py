@@ -145,9 +145,9 @@ class Check(unittest.TestCase):
         crosscheck.check([p])
         self.assertEqual(len(self.calls), 1)  # fiches gardées : aucune nouvelle requête
 
-    def test_references_of_a_recent_paper(self):
-        """Références d'après OpenAlex : la première œuvre connue avec des références ; DOI dans l'ordre, sans celles
-        qui n'en ont pas."""
+    def test_links_of_a_recent_paper(self):
+        """Liens d'après OpenAlex : la première œuvre connue avec des références ; DOI dans l'ordre, sans ceux qui n'en
+        ont pas ; citations (sur demande) page par page."""
         works = {"10.48550/arxiv.2612.02937": {"id": "https://openalex.org/W1",
                                                "referenced_works": ["https://openalex.org/W10", "https://openalex.org/W11", "https://openalex.org/W12"]}}
         dois = {"W10": "https://doi.org/10.1007/BF02392024", "W12": "https://doi.org/10.48550/arXiv.1003.2523"}
@@ -157,11 +157,19 @@ class Check(unittest.TestCase):
             kind, _, value = params["filter"].partition(":")
             if kind == "doi":
                 return Response({"results": [works[value]] if value in works else []})
+            if kind == "cites":
+                self.assertEqual(value, "W1")
+                if params["cursor"] == "*":
+                    return Response({"meta": {"next_cursor": "c2"}, "results": [{"id": "W20", "doi": "https://doi.org/10.1/A"}, {"id": "W21", "doi": None}]})
+                return Response({"meta": {"next_cursor": "c3"}, "results": [{"id": "W22", "doi": "https://doi.org/10.1/b"}]}) \
+                    if params["cursor"] == "c2" else Response({"meta": {"next_cursor": None}, "results": []})
             return Response({"results": [{"id": f"https://openalex.org/{w}", "doi": dois.get(w)} for w in value.split("|")]})
         with mock.patch("httpx.Client.get", side_effect=get):
-            self.assertEqual(crosscheck.references(["10.1/unknown", "10.48550/arxiv.2612.02937"]),
-                             ["10.1007/bf02392024", "10.48550/arxiv.1003.2523"])
-            self.assertEqual(crosscheck.references(["10.1/unknown"]), [])
+            self.assertEqual(crosscheck.links(["10.1/unknown", "10.48550/arxiv.2612.02937"]),
+                             {"refs": ["10.1007/bf02392024", "10.48550/arxiv.1003.2523"], "cites": []})
+            self.assertFalse(any(p["filter"].startswith("cites:") for _, p in self.calls))  # sans `citing` : pas demandées
+            self.assertEqual(crosscheck.links(["10.48550/arxiv.2612.02937"], citing=True)["cites"], ["10.1/a", "10.1/b"])
+            self.assertEqual(crosscheck.links(["10.1/unknown"], citing=True), {"refs": [], "cites": []})
 
     def test_openalex_down(self):
         with mock.patch("httpx.Client.get", side_effect=crosscheck.httpx.ConnectError("down")):

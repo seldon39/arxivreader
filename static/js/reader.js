@@ -556,6 +556,9 @@ class Reader {
       this.texFile && (this.recompileButton = button(icons.refresh, "tex.recompile", () => this.recompile())),
       h("span", { class: "sep wide-only" }),
       !paper.archived_of && this.libraryToggle(), // une version archivée n'entre pas dans la bibliothèque
+      // graphe des papiers liés, dans un nouvel onglet (construit s'il n'est pas encore gardé)
+      paper.arxiv_id && h("button", { class: "icon-button", type: "button", title: t("reader.relatedTab"), "aria-label": t("reader.relatedTab"),
+        html: icons.graph, onclick: () => openRoute(`#/related/${encodeURIComponent(paper.arxiv_id.replace(/v\d+$/, ""))}`, true, true) }),
       paper.arxiv_id && link(icons.external, "arXiv", `https://arxiv.org/abs/${paper.arxiv_id}v${paper.version}`),
 
       this.panelButton,

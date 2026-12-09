@@ -355,8 +355,8 @@ def build(arxiv_id, api_key=None):
         _unify_authors(candidates.values())
         _step("compute")
         data = compute(origin, candidates, refs_of, limit)
-    if origin.get("unknown"):
-        data["degraded"] = True  # arXiv n'a pas décrit l'article : ses autres fiches ne sont pas reconnues
+    if origin.get("unknown") or origin.get("openalexFailed"):
+        data["degraded"] = True  # arXiv n'a pas décrit l'article, ou OpenAlex n'a pas donné ses références : pas gardé
     return data
 
 
@@ -395,31 +395,38 @@ def _ids(item):
     return [r["paperId"] for r in found or [] if isinstance(r, dict) and r.get("paperId")]
 
 
-def _openalex_refs(client, arxiv_id, origin, api_key):
-    """Références d'un article selon OpenAlex, retrouvées chez Semantic Scholar (lignes comme celles de /references),
-    quand Semantic Scholar n'en a aucune (article tout récent : ses références arrivent après quelques jours ou
-    semaines). `origin["refsFrom"]` = "openalex" si elles servent. [] si OpenAlex n'en a pas ou ne répond pas."""
+def _openalex_links(client, arxiv_id, origin, api_key, citing=False):
+    """Références (et, avec `citing`, articles qui le citent) d'un article selon OpenAlex, retrouvés chez Semantic
+    Scholar : lignes comme celles de /references et /citations. Sert quand Semantic Scholar n'a aucune référence de
+    l'article (tout récent : elles arrivent après quelques jours ou semaines), ou ne connaît pas l'article (`citing`).
+    `origin["refsFrom"]` = "openalex" si des références servent. ([], [], None) si OpenAlex n'a rien ; s'il refuse
+    (budget gratuit du jour épuisé, trop de requêtes) ou ne répond pas : ([], [], "openalex-rate-limited" ou
+    "openalex-unavailable")."""
     from . import crosscheck  # crosscheck importe ce module
-    _step("openalex")
+    step = "openalexAll" if citing else "openalex"  # la page le dit dans la phrase de construction
+    _step(step)
     try:
-        dois = crosscheck.references([f"10.48550/arxiv.{arxiv_id.lower()}", origin.get("doi")])
+        found = crosscheck.links([f"10.48550/arxiv.{arxiv_id.lower()}", origin.get("doi")], citing=citing)
+    except httpx.HTTPStatusError as error:
+        # 429 : trop de requêtes, ou budget gratuit du jour épuisé (402 possible pour ce dernier)
+        return [], [], "openalex-rate-limited" if error.response.status_code in (402, 429) else "openalex-unavailable"
     except (httpx.HTTPError, OSError, ValueError):
-        return []
-    if not dois:
-        return []
+        return [], [], "openalex-unavailable"
     prefix = "10.48550/arxiv."
-    ids = [f"ARXIV:{d[len(prefix):]}" if d.startswith(prefix) else f"DOI:{d}" for d in dois]
-    rows = [{"citedPaper": item} for item in _batch(client, ids, FIELDS, api_key, "openalex") if item and item.get("paperId")]
-    if rows:
+    ids = lambda dois: [f"ARXIV:{d[len(prefix):]}" if d.startswith(prefix) else f"DOI:{d}" for d in dois]  # noqa: E731
+    known = lambda dois: [item for item in _batch(client, ids(dois), FIELDS, api_key, step) if item and item.get("paperId")] if dois else []  # noqa: E731
+    refs = [{"citedPaper": item} for item in known(found["refs"])]
+    cites = [{"citingPaper": item} for item in known(found["cites"])]
+    if refs:
         origin["refsFrom"] = "openalex"
-    return rows
+    return refs, cites, None
 
 
 def fetch(arxiv_id, api_key=None):
     """Données de Semantic Scholar : l'article, ses voisins directs (ses références, les articles qui le citent)
     et les articles souvent cités par ces voisins (voisins de second niveau), avec les références de chacun. Sans
-    aucune référence chez Semantic Scholar (article tout récent, ou pas encore connu) : celles d'OpenAlex, retrouvées
-    chez Semantic Scholar (_openalex_refs)."""
+    aucune référence chez Semantic Scholar (article tout récent) : celles d'OpenAlex ; article inconnu de Semantic
+    Scholar : ses références et ses citations d'après OpenAlex, retrouvées chez Semantic Scholar (_openalex_links)."""
     _step("origin")
     origin = _origin(arxiv_id)
     headers = s2.headers(api_key)
@@ -433,11 +440,18 @@ def fetch(arxiv_id, api_key=None):
             if str(error) != "not-found":
                 raise
             refs, known = [], False  # article inconnu de Semantic Scholar (tout récent) : OpenAlex peut-être
-        if not any(isinstance(r, dict) and isinstance(r.get("citedPaper"), dict) and r["citedPaper"].get("paperId") for r in refs):
-            refs = _openalex_refs(client, arxiv_id, origin, api_key) or refs
-            if not refs and not known:
-                raise RelatedError("not-found")
         cites = []
+        if not known:
+            # inconnu de Semantic Scholar : références et citations d'OpenAlex, retrouvées chez Semantic Scholar
+            origin["s2Unknown"] = True
+            refs, cites, failed = _openalex_links(client, arxiv_id, origin, api_key, citing=True)
+            if not refs and not cites:
+                raise RelatedError(failed or "not-found")  # OpenAlex en panne : pas « inconnu »
+        elif not any(isinstance(r, dict) and isinstance(r.get("citedPaper"), dict) and r["citedPaper"].get("paperId") for r in refs):
+            found, _, failed = _openalex_links(client, arxiv_id, origin, api_key)
+            refs = found or refs
+            if failed:
+                origin["openalexFailed"] = failed  # graphe sans ses références : dit sur la page, pas gardé
         if known:
             if not api_key:
                 _wait(UNKEYED_PAUSE)
@@ -453,7 +467,7 @@ def fetch(arxiv_id, api_key=None):
                     candidates[raw["paperId"]] = {**_paper(raw), "rel": rel}
         origin["refs"] = [c for c in candidates if candidates[c]["rel"] == "ref"]
         origin["citations"] = sum(1 for c in candidates.values() if c["rel"] == "cite")
-        origin["citationsCapped"] = len(cites) >= 1000  # Semantic Scholar n'en rend que 1000 d'un coup
+        origin["citationsCapped"] = len(cites) >= 1000  # Semantic Scholar (ou le repli OpenAlex) n'en rend que 1000
         ids = list(candidates)
         refs_of = {key: _ids(item) for key, item in zip(ids, _batch(client, ids, "paperId,references.paperId", api_key, "neighbours"))}
         # second niveau : cités par au moins trois voisins directs (les plus cités d'entre eux)

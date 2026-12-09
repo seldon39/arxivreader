@@ -138,7 +138,7 @@ linked papers set aside, names, determinism whatever `PYTHONHASHSEED`), `tests/t
 theme, pins, sources of the abstracts, network down), `tests/test_crosscheck.py` the check against OpenAlex (OpenAlex and
 doi.org simulated: differences reported, DOI replaced only when confirmed, title changed at publication, other
 alphabets) and `MergeByIdentifier` in `tests/test_related.py` the merge by DOI / arXiv id and the author names; `Related` there also
-covers the references taken from OpenAlex when Semantic Scholar has none. The algorithm was tuned on graphs labelled by hand; change its
+covers the links taken from OpenAlex when Semantic Scholar has no references, or does not know the paper. The algorithm was tuned on graphs labelled by hand; change its
 constants (`themes.py`, top of the file) only after checking on several real graphs, homogeneous and mixed.
 
 There are no automated interface tests yet ([#9](https://github.com/seldon39/arxivreader/issues/9)): check

@@ -213,10 +213,12 @@ d'arXiv : DOI, ORCID, classes MSC/ACM, licence. Une requête au plus toutes les 
 
 L'onglet « Papiers liés » (à la manière de Connected Papers) montre les articles les plus proches d'un
 article (100 avec une clé d'API Semantic Scholar, 40 sans ; un graphe gardé d'avant la clé est reconstruit à
-l'ouverture), choisi par son lien arXiv, dans la bibliothèque (menu, ou bouton ⊙ de chaque carte), ou glissé dans le
+l'ouverture), choisi par son lien arXiv, dans la bibliothèque (menu, ou bouton ⊙ de chaque carte), depuis le lecteur (bouton graphe de la barre
+d'outils : nouvel onglet), ou glissé dans le
 cadre. Candidats : ses références, les articles qui le citent et ceux que ces voisins citent souvent (Semantic
 Scholar ; pour un article récent dont Semantic Scholar n'a pas encore les références, celles d'OpenAlex, retrouvées
-chez Semantic Scholar, et la ligne de l'article le dit) ; proximité : références communes et articles qui les citent ensemble, rapportées à la taille des
+chez Semantic Scholar ; pour un article que Semantic Scholar ne connaît pas, ses références et les articles qui le
+citent d'après OpenAlex ; la ligne de l'article le dit) ; proximité : références communes et articles qui les citent ensemble, rapportées à la taille des
 listes (un classique cité partout n'écrase pas un travail proche). Avant le calcul, les fiches d'un même article
 sont réunies : même identifiant arXiv, ou même DOI (casse ignorée) avec des années voisines et des titres ou des
 auteurs concordants, quelle que soit l'année ; les noms d'un auteur sont ramenés à une seule forme d'après son
@@ -775,7 +777,7 @@ mais n'a pas été essayée avec un vrai compte.
   l'application, dans `library/` depuis le code source. Ailleurs, seulement ce que vous demandez : notes
   exportées (dossier Téléchargements) et, si vous activez la vérification hebdomadaire, son journal
   (`~/Library/Logs`) et sa tâche (`~/Library/LaunchAgents`).
-- Connexions sortantes : arXiv (articles, nouveautés, nouvelles versions), OpenAlex (résumés et fiches d'articles par DOI, pour « Copier pour une IA » ; références d'un article récent que Semantic Scholar n'a pas), doi.org (existence d'un DOI, même fonction), Semantic Scholar (recommandations,
+- Connexions sortantes : arXiv (articles, nouveautés, nouvelles versions), OpenAlex (résumés et fiches d'articles par DOI, pour « Copier pour une IA » ; références d'un article récent, et articles citant un article que Semantic Scholar ne connaît pas, pour les papiers liés), doi.org (existence d'un DOI, même fonction), Semantic Scholar (recommandations,
   papiers liés, version arXiv d'une référence pour « Chercher sur arXiv »), zbMATH (recherche de citations, quand le
   lien zbMATH d'une référence est survolé ou atteint au clavier), GitHub (une fois par jour, numéro de la dernière
   version ; désactivable), l'assistant IA choisi, Zotero si une clé est donnée ; `./arxivreader check` appelle aussi

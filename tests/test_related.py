@@ -28,7 +28,7 @@ REFS = [{"citedPaper": paper("R1", "Toeplitz quantization of Kahler manifolds an
 CITES = [{"citingPaper": paper("C1", "Berezin-Toeplitz quantization", 2010, 50, "1003.2523")},
          {"citingPaper": paper("C2", "Later work", 2020, 3)}]
 BATCH = {"R1": ["X"], "R1bis": ["X"], "R2": ["R1", "S1"], "R3": [], "C1": ["R1", "R2", "R1bis", "S1"], "C2": ["R1", "R2", "C1", "S1"],
-         "S1": ["R1", "X"]}
+         "S1": ["R1", "X"], "C9": ["R1", "R2"]}
 
 
 class Related(unittest.TestCase):
@@ -137,9 +137,10 @@ class Related(unittest.TestCase):
         self.assertIsNone(data["builtAt"])
         self.assertIsNone(related._cached("0806.2370"))
 
-    def openalex_build(self, unknown=False, found=("10.48550/arxiv.hep-th/9309134", "10.1/r2")):
-        """Semantic Scholar sans références (ou sans l'article : `unknown`) ; OpenAlex en donne deux, par DOI."""
-        saved = self.fake
+    def openalex_build(self, unknown=False, found=("10.48550/arxiv.hep-th/9309134", "10.1/r2"), citing=("10.1/c9",), error=None):
+        """Semantic Scholar sans références (ou sans l'article : `unknown`) ; OpenAlex en donne deux, par DOI, et un
+        article qui le cite."""
+        saved = lambda send: Related.fake(self, send)  # noqa: E731 — le Semantic Scholar simulé d'origine, même après un appel
 
         def fake(send):
             url, kind, body = self.client.last
@@ -151,30 +152,57 @@ class Related(unittest.TestCase):
                 self.calls.append(url)
                 self.batches.append(body["ids"])
                 known = {"ARXIV:hep-th/9309134": paper("R1", "Toeplitz quantization of Kahler manifolds and gl(N)", 1993, 300, "hep-th/9309134"),
-                         "DOI:10.1/r2": paper("R2", "Bergman kernels", 2004, 150, "math/0404494")}
+                         "DOI:10.1/r2": paper("R2", "Bergman kernels", 2004, 150, "math/0404494"),
+                         "DOI:10.1/c9": paper("C9", "A later citing work", 2027, 0)}
                 return mock.Mock(status_code=200, json=lambda: [known.get(i) for i in body["ids"]], raise_for_status=lambda: None)
             return saved(send)
         self.fake = fake
-        with mock.patch("app.crosscheck.references", return_value=list(found)) as asked:
+        answer = (lambda dois, citing=False, cited_by=citing: {"refs": list(found), "cites": list(cited_by) if citing else []})
+        with mock.patch("app.crosscheck.links", side_effect=error or answer) as asked:
             data = self.run_build()
         return data, asked
 
     def test_references_from_openalex_when_semantic_scholar_has_none(self):
         data, asked = self.openalex_build()
         self.assertEqual(asked.call_args.args[0][0], "10.48550/arxiv.0806.2370")  # DOI d'arXiv de l'article
+        self.assertFalse(asked.call_args.kwargs.get("citing"))  # connu : citations de Semantic Scholar
         self.assertEqual(self.batches[0], ["ARXIV:hep-th/9309134", "DOI:10.1/r2"])
         self.assertEqual(data["origin"]["refsFrom"], "openalex")
+        self.assertNotIn("s2Unknown", data["origin"])
         ids = {n["id"] for n in data["nodes"]}
         self.assertTrue({"R1", "C1"} <= ids)  # références d'OpenAlex, citations de Semantic Scholar
 
     def test_paper_unknown_to_semantic_scholar(self):
-        data, _ = self.openalex_build(unknown=True)
-        self.assertEqual(data["origin"]["refsFrom"], "openalex")
+        data, asked = self.openalex_build(unknown=True)
+        self.assertTrue(asked.call_args.kwargs.get("citing"))
+        self.assertEqual((data["origin"]["refsFrom"], data["origin"]["s2Unknown"]), ("openalex", True))
         self.assertFalse(any(url.endswith("/citations") for url in self.calls))  # inconnu : pas de citations à demander
+        self.assertIn(["DOI:10.1/c9"], self.batches)  # citations d'OpenAlex, retrouvées chez Semantic Scholar
+        self.assertEqual(data["origin"]["citations"], 1)
+        self.assertEqual(next(n for n in data["nodes"] if n["id"] == "C9")["rel"], "cite")  # cite R1 et R2, comme l'article
+        with db.connect() as connection:
+            connection.execute("DELETE FROM related_graphs")
+        data, _ = self.openalex_build(unknown=True, found=())  # citations seules : graphe quand même
+        self.assertEqual((data["origin"]["citations"], data["origin"].get("refsFrom")), (1, None))
         with db.connect() as connection:
             connection.execute("DELETE FROM related_graphs")
         with self.assertRaises(related.RelatedError):
-            self.openalex_build(unknown=True, found=())  # ni l'un ni l'autre : « inconnu de Semantic Scholar »
+            self.openalex_build(unknown=True, found=(), citing=())  # ni l'un ni l'autre : « inconnu »
+
+    def test_openalex_refusing_or_down(self):
+        refused = httpx.HTTPStatusError("429", request=httpx.Request("GET", "https://api.openalex.org/works"),
+                                        response=httpx.Response(429))
+        with self.assertRaises(related.RelatedError) as caught:  # inconnu de Semantic Scholar : l'erreur d'OpenAlex, pas « inconnu »
+            self.openalex_build(unknown=True, error=refused)
+        self.assertEqual(str(caught.exception), "openalex-rate-limited")
+        with self.assertRaises(related.RelatedError) as caught:
+            self.openalex_build(unknown=True, error=httpx.ConnectError("down"))
+        self.assertEqual(str(caught.exception), "openalex-unavailable")
+        # connu sans références : graphe des citations seules, l'échec dit sur la page, graphe pas gardé (à reconstruire)
+        data, _ = self.openalex_build(error=refused)
+        self.assertEqual(data["origin"]["openalexFailed"], "openalex-rate-limited")
+        self.assertIsNone(data["builtAt"])
+        self.assertIsNone(related._cached("0806.2370"))
 
     def test_short_batch_answer(self):
         # Semantic Scholar rend moins de fiches que demandé, ou une fiche nulle : candidats sans références, pas d'erreur

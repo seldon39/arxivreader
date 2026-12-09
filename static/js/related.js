@@ -122,16 +122,18 @@ export async function renderRelated(root, arxivFromRoute = null) {
       if (pending.id) api.relatedCancel(pending.id).catch(() => {});
       cancel.disabled = true;
     });
-    // références prises chez OpenAlex (article récent) : la phrase principale le dit, l'étape reste courte
+    // liens pris chez OpenAlex (article récent, ou inconnu de Semantic Scholar) : la phrase principale le dit,
+    // l'étape reste courte
     const label = document.createTextNode("");
+    const building = () => ({ openalex: "related.buildingOpenalex", openalexAll: "related.buildingOpenalexAll" })[pending.openalex] || "related.building";
     const showStep = (view) => {
-      if (view.step === "openalex") pending.openalex = true;
-      label.textContent = t(pending.openalex ? "related.buildingOpenalex" : "related.building");
+      if (view.step === "openalex" || view.step === "openalexAll") pending.openalex = view.step;
+      label.textContent = t(building());
       const key = `related.step.${view.step}`;
       step.textContent = t(key) !== key ? t(key, { done: view.done, total: view.total }) : "";
     };
     pending.onProgress = showStep;
-    label.textContent = t(pending.openalex ? "related.buildingOpenalex" : "related.building");
+    label.textContent = t(building());
     if (pending.view) showStep(pending.view);
     status.replaceChildren(h("div", { class: "related-building" },
       h("span", { class: "busy" }, h("span", { class: "spinner" }), label), step, cancel));
@@ -198,17 +200,20 @@ export async function renderRelated(root, arxivFromRoute = null) {
     const o = graph.origin;
     const head = h("div", { class: "related-origin" },
       h("h2", {}, withMath(tidyTitle(o.title))),
-      h("span", { class: "muted small", title: o.refsFrom === "openalex" ? t("related.refsOpenalex.hint") : null },
+      h("span", { class: "muted small", title: o.s2Unknown ? t("related.linksOpenalex.hint") : o.refsFrom === "openalex" ? t("related.refsOpenalex.hint") : null },
         [authorLine(o.authors), o.year, o.citationsCapped ? t("related.citationsCapped") : tn("related.citations", o.citations),
-          tn("related.count", graph.nodes.length), o.refsFrom === "openalex" ? t("related.refsOpenalex") : ""].filter(Boolean).join(" · ")),
+          tn("related.count", graph.nodes.length),
+          o.s2Unknown ? t("related.linksOpenalex") : o.refsFrom === "openalex" ? t("related.refsOpenalex") : ""].filter(Boolean).join(" · ")),
       h("span", { class: "spacer" }),
       graph.builtAt && graph.nodes.length ? h("button", { class: "link-button small", type: "button", title: t("related.share.hint"),
         onclick: () => shareGraph(o.arxivId, graph.aiThemes && state.source === "ai" ? "ai" : "auto",
           savedPins(o.arxivId).filter((id) => graph.nodes.some((n) => n.id === id))) }, t("related.share")) : "",
       h("button", { class: "link-button small", type: "button", title: t("related.rebuildHint", { date: (graph.builtAt || "").slice(0, 10) }),
         onclick: () => load(o.arxivId, true) }, t("related.rebuild")));
+    // références attendues d'OpenAlex non obtenues (refus, panne) : dit au-dessus du graphe (non gardé, à reconstruire)
+    const failed = o.openalexFailed && h("p", { class: "notice" }, t(`related.openalexFailed.${o.openalexFailed}`));
     if (!graph.nodes.length) {
-      result.replaceChildren(head, h("p", { class: "empty" }, t("related.none")));
+      result.replaceChildren(head, failed || h("p", { class: "empty" }, t("related.none")));
       return;
     }
     const tabs = h("div", { class: "segmented search-segmented related-tabs", role: "radiogroup", "aria-label": t("related.show") },
@@ -433,7 +438,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
       })(),
       h("span", {}, t("related.legend.size")), h("span", {}, h("i", { class: "legend-library" }), t("related.inLibrary"))));
     grid.append(h("div", { class: "related-side" }, tabs, list), graphBox, detail);
-    result.replaceChildren(head, grid);
+    result.replaceChildren(head, ...(failed ? [failed] : []), grid);
     setExpanded(state.expanded);
     drawList();
     drawDetail();

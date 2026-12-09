@@ -77,7 +77,9 @@ finished work or steps not yet made into an issue.
   ask any AI about the main references and the problems at the interface of the themes: done in 1.17.0. Then
   records checked against OpenAlex (differences reported, DOI replaced only when confirmed), pinned papers, records
   merged by DOI / arXiv id before the closeness, author names unified: done in 1.18.0. References from OpenAlex for a
-  recent paper whose references Semantic Scholar does not have yet: done in 1.18.1.
+  recent paper whose references Semantic Scholar does not have yet: done in 1.18.1; references and citations from
+  OpenAlex for a paper Semantic Scholar does not know: in the next version. Graph button in the reader's toolbar
+  (related papers in a new tab): in the next version.
 - [#12](https://github.com/seldon39/arxivreader/issues/12) Cancelling a related-papers build should interrupt
   the request in flight.
 

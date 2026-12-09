@@ -34,6 +34,8 @@ _lock = threading.Lock()
 TEXT = {
     "fr": {
         "title": "Papiers liés à « {title} »",
+        "openalexLinks": (" Semantic Scholar ne connaissait pas encore l'article d'origine : ses références et les "
+                          "articles qui le citent viennent d'OpenAlex ; ceux sans DOI manquent."),
         "openalexRefs": (" Les références de l'article d'origine viennent d'OpenAlex : Semantic Scholar ne les avait pas "
                          "encore (article récent) ; celles sans DOI manquent."),
         "intro": ("Graphe des articles les plus proches de l'article d'origine ci-dessous, construit par arXivReader{date} "
@@ -80,6 +82,8 @@ TEXT = {
     },
     "en": {
         "title": "Papers related to \"{title}\"",
+        "openalexLinks": (" Semantic Scholar did not know the origin paper yet: its references and the papers citing "
+                          "it come from OpenAlex; those without a DOI are missing."),
         "openalexRefs": (" The references of the origin paper come from OpenAlex: Semantic Scholar did not have them yet "
                          "(recent paper); those without a DOI are missing."),
         "intro": ("Graph of the papers closest to the origin paper below, built by arXivReader{date} from Semantic Scholar. "
@@ -319,7 +323,7 @@ def markdown(graph, source="ai", language="fr", api_key=None, pinned=()):
     kind = w["none"] if not themes else w["ai"].format(model=graph["aiThemes"].get("model") or "?") if ai else w["auto"]
     out = [f"# {w['title'].format(title=_clean(origin.get('title')))}", "",
            w["intro"].format(date=w["built"].format(date=date) if date else "", n=len(nodes), themes=kind)
-           + (w["openalexRefs"] if origin.get("refsFrom") == "openalex" else ""), "",
+           + (w["openalexLinks"] if origin.get("s2Unknown") else w["openalexRefs"] if origin.get("refsFrom") == "openalex" else ""), "",
            w["limits"].format(k=len(chosen)), "", w["unchecked"] if unchecked else w["checked"], "",
            f"## {w['origin']}", ""]
     text, source = texts[origin["id"]]
