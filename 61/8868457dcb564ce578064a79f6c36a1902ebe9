@@ -1,0 +1,34 @@
+static/css/app.css
+  s_a838f9eccd6db6::t_6f2b76e39237b5 300-306
+static/js/i18n.js
+  s_a838f9eccd6db6::t_a6c068f25fd6f1 478,1574
+  s_a838f9eccd6db6::t_d7fe4078289d53 477,1573
+static/js/related.js
+  s_a838f9eccd6db6::t_d7fe4078289d53 125-126,128-129,134,137
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_d7fe4078289d53 48
+README.md
+  s_a838f9eccd6db6::t_d7fe4078289d53 399
+static/js/reader.js
+  s_a838f9eccd6db6::t_6f2b76e39237b5 423,579,774-784,786-791
+  s_a838f9eccd6db6::t_67493425ff5236 785
+  s_a838f9eccd6db6::t_ccf9c3fe933954 792-793
+README.fr.md
+  s_a838f9eccd6db6::t_d7fe4078289d53 419
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "618868457dcb564ce578064a79f6c36a1902ebe9",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
