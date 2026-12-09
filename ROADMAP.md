@@ -78,8 +78,8 @@ finished work or steps not yet made into an issue.
   records checked against OpenAlex (differences reported, DOI replaced only when confirmed), pinned papers, records
   merged by DOI / arXiv id before the closeness, author names unified: done in 1.18.0. References from OpenAlex for a
   recent paper whose references Semantic Scholar does not have yet: done in 1.18.1; references and citations from
-  OpenAlex for a paper Semantic Scholar does not know: in the next version. Graph button in the reader's toolbar
-  (related papers in a new tab): in the next version.
+  OpenAlex for a paper Semantic Scholar does not know: done in 1.19.0. Graph button in the reader's toolbar
+  (related papers in a new tab): done in 1.19.0.
 - [#12](https://github.com/seldon39/arxivreader/issues/12) Cancelling a related-papers build should interrupt
   the request in flight.
 
