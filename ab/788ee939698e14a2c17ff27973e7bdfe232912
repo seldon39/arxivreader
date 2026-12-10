@@ -1,0 +1,21 @@
+static/js/math.js
+  s_a838f9eccd6db6::t_785bd78dd0b378 63-67,71
+tests/test_mathjax.py
+  s_a838f9eccd6db6::t_f51c08b6a5a0ee 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ab788ee939698e14a2c17ff27973e7bdfe232912",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
