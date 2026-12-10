@@ -904,6 +904,28 @@ class Reader {
       table.replaceWith(wrap);
       wrap.append(table);
     });
+    // Contenu plus large que la colonne : côtés coupés marqués (bord estompé : latexml.css), suivis au défilement et
+    // quand la colonne ou le contenu change de taille (formules composées, panneaux)
+    const cut = (wrap) => {
+      wrap.classList.toggle("cut-left", wrap.scrollLeft > 1);
+      wrap.classList.toggle("cut-right", wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 1);
+    };
+    const watcher = new ResizeObserver((entries) => new Set(entries.map((entry) => entry.target.closest(".eq-scroll"))).forEach(cut));
+    this.cleanups.push(() => watcher.disconnect());
+    this.content.querySelectorAll(".eq-scroll:not(:has(> .ltx_eqn_table))").forEach((wrap) => { // tableaux, pas les équations
+      watcher.observe(wrap);
+      watcher.observe(wrap.firstElementChild);
+      wrap.addEventListener("scroll", () => cut(wrap), { passive: true });
+    });
+
+    // Sous-figures toutes en cases de taille 1 : LaTeXML n'a pas su les grouper (une par ligne, même côte à côte dans le
+    // PDF) ; regroupées (latexml.css) si chaque case contient une image, un dessin, un tableau ou une boîte, pas une
+    // note en texte (2608.24961 fig. 2 : la note reste sous le tableau)
+    for (const flex of this.content.querySelectorAll(".ltx_flex_figure")) {
+      const cells = [...flex.children].filter((cell) => cell.classList.contains("ltx_flex_cell"));
+      flex.classList.toggle("flex-packed", cells.length > 1 && cells.every((cell) => cell.classList.contains("ltx_flex_size_1")
+        && cell.querySelector("img, svg, table, .ltx_framed, .ltx_inline-block")));
+    }
 
     if (!this.content.querySelector("[lang]")) this.content.lang = "en"; // césure à l'anglaise
     // dessins absents de la version HTML (LaTeXML n'a gardé que les étiquettes) : avertissement qui renvoie au PDF
@@ -943,15 +965,22 @@ class Reader {
     this.linkArxivReferences();
     this.addFindLinks();
 
-    // Ponctuation collée à la formule qui la précède (pas de « , » seule en début de ligne)
+    // Ponctuation collée à la formule qui la précède (pas de « , » seule en début de ligne),
+    // parenthèse ouvrante à celle qui la suit (pas de « ( » seule en fin de ligne)
     this.content.querySelectorAll("math:not(.math-group math), .math-group").forEach((math) => {
-      const next = math.nextSibling;
-      if (!next || next.nodeType !== Node.TEXT_NODE || !/^[.,;:)\]]/.test(next.data)) return;
-      const length = next.data.match(/^[.,;:)\]]+/)[0].length;
-      next.splitText(length); // la suite du texte reste hors du groupe
+      const next = math.nextSibling, prev = math.previousSibling;
+      const after = next?.nodeType === Node.TEXT_NODE && next.data.match(/^[.,;:)\]]+/);
+      // « ( » : seulement devant une formule courte (une longue laisserait une ligne très étirée ou trop large)
+      const before = prev?.nodeType === Node.TEXT_NODE && /[(\[]$/.test(prev.data) && (math.getAttribute("alttext") || math.textContent).length <= 30;
+      if (!after && !before) return;
       const wrap = h("span", { class: "nobr" });
       math.replaceWith(wrap);
-      wrap.append(math, next);
+      wrap.append(math);
+      if (after) {
+        next.splitText(after[0].length); // la suite du texte reste hors du groupe
+        wrap.append(next);
+      }
+      if (before) wrap.prepend(prev.length > 1 ? prev.splitText(prev.length - 1) : prev);
     });
 
     // Comme dans amsart, la date rejoint les mots-clés et la classification (note de première page)
@@ -1647,7 +1676,9 @@ class Reader {
     copy.removeAttribute("id");
     copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
     copy.querySelectorAll(".proof-toggle, .block-note, .state-pill, .proof-pointer, .bib-links").forEach((el) => el.remove());
-    copy.classList.remove("selected", "flash");
+    // côtés coupés : propres à la largeur de l'article, pas à celle de l'aperçu
+    copy.querySelectorAll(".cut-left, .cut-right").forEach((el) => el.classList.remove("cut-left", "cut-right"));
+    copy.classList.remove("selected", "flash", "cut-left", "cut-right");
     return copy;
   }
 

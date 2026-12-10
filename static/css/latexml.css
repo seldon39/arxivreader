@@ -62,7 +62,7 @@
 .ltx_font_typewriter { font-family: var(--font-mono); font-size: .9em; }
 .ltx_font_sansserif { font-family: var(--font-ui); }
 .ltx_font_slanted { font-style: oblique; }
-.ltx_framed { border: 1px solid currentColor; padding: 0 .2em; }
+.ltx_framed { border: 1px solid var(--ltx-border-color, currentColor); padding: 0 .2em; } /* couleur de \fcolorbox */
 .ltx_align_left { text-align: left; }
 .ltx_align_right { text-align: right; }
 .ltx_align_center, .ltx_centering { text-align: center; }
@@ -144,6 +144,11 @@ table.ltx_eqn_table { width: 100%; border-collapse: collapse; margin: .55em 0; d
 .ltx_eqn_eqno { text-align: right; white-space: nowrap; padding-left: 1em; }
 .ltx_leqno .ltx_eqn_eqno.ltx_align_left { text-align: left; padding: 0 1em 0 0; }
 .eq-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; scrollbar-width: thin; }
+/* Contenu coupé (reader.js) : bord estompé du côté où il reste à faire défiler ; avec les barres de défilement superposées
+   (trackpad), rien d'autre n'indique les colonnes cachées (1512.03385 tableau 1) */
+.eq-scroll.cut-right { mask-image: linear-gradient(to left, transparent, #000 2.5em); }
+.eq-scroll.cut-left { mask-image: linear-gradient(to right, transparent, #000 2.5em); }
+.eq-scroll.cut-left.cut-right { mask-image: linear-gradient(to right, transparent, #000 2.5em calc(100% - 2.5em), transparent); }
 
 /* ---- Algorithmes (algorithm2e) ----
    Cadre partiel de LaTeXML (style ruled : filet au-dessus du titre, filets au-dessus et au-dessous des lignes) : seuls
@@ -170,6 +175,11 @@ span.ltx_framed:has(.ltx_theorem, .ltx_proof, .ltx_para, .ltx_eqn_table) {
   display: block; margin: .9em 0; padding: .35em .6em; text-indent: 0;
 }
 :where(.ltx_inline-logical-block, span.ltx_framed) :where(span.ltx_theorem, span.ltx_proof, span.ltx_para, span.ltx_p) { display: block; }
+/* \fbox, \fcolorbox autour d'une \parbox ou minipage : en ligne, le cadre n'entoure que la ligne du milieu (« [ ] »
+   de part et d'autre) ; bloc en ligne centré comme la boîte. La marge est dans la boîte, que son fond remplit jusqu'au
+   cadre (\fboxsep). :where : un cadre qui contient des blocs reste un bloc (règle précédente). */
+span.ltx_framed:where(:has(> .ltx_inline-block:only-child)) { display: inline-block; vertical-align: middle; padding: 0; text-indent: 0; }
+span.ltx_framed:where(:has(> .ltx_inline-block:only-child)) > .ltx_inline-block { box-sizing: content-box; padding: .2em; }
 span.ltx_eqn_table { width: 100%; border-collapse: collapse; margin: .55em 0; display: table; text-align: left; }
 span.ltx_eqn_table > span:not([class]) { display: table-row-group; }
 span.ltx_eqn_row { display: table-row; }
@@ -184,9 +194,18 @@ span.ltx_eqn_cell { display: table-cell; }
 
 /* ---- Figures et tableaux ---- */
 .ltx_figure, .ltx_table { margin: 1.4em 0; text-align: center; }
-.ltx_caption { font-size: .9em; margin-top: .5em; text-align: center; }
+/* légende comme \caption : centrée si elle tient sur une ligne, sinon justifiée (boîte à la largeur de son texte, au plus la colonne) */
+.ltx_caption { font-size: .9em; margin: .5em auto 0; width: fit-content; text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+.ltx_caption:not(:last-child) { margin-bottom: .5em; } /* légende au-dessus du tableau : pas collée à son filet */
 .ltx_tabular { margin: 0 auto; border-collapse: collapse; text-align: left; }
 .ltx_tabular td, .ltx_tabular th, span.ltx_td, span.ltx_th { padding: .15em .55em; }
+/* <th> : en-têtes devinés par LaTeXML (ltx_guessed_headers), pas du gras du source (celui-ci arrive en .ltx_font_bold) ;
+   le gras par défaut du navigateur est retiré, comme dans le PDF. Spécificité nulle : une classe de police l'emporte. */
+:where(.ltx_tabular th) { font-weight: inherit; }
+/* Cellule sur la ligne de base de sa rangée, comme en LaTeX (un <td> est centré par défaut : à côté d'une colonne p{…},
+   en haut, le texte des autres flottait au milieu). Sans spécificité : ltx_align_top/middle/bottom l'emportent ;
+   \multirow (rowspan) reste centré. */
+:where(.ltx_tabular tr:not(:has(.ltx_tabular)) > :is(td, th).ltx_td:not([rowspan])) { vertical-align: baseline; }
 /* Tableau fait de <span> (dans une boîte, un \resizebox, un bloc d'auteurs) : affiché en tableau, comme sur arXiv ;
    sinon son texte coule en ligne, et dans une boîte de largeur nulle chaque mot est coupé lettre par lettre */
 span.ltx_tabular { display: inline-table; }
@@ -206,6 +225,7 @@ span.ltx_td, span.ltx_th { white-space: nowrap; }
    la suivante et ne dépasse pas la colonne. */
 .ltx_inline-block[style*="width:0.0pt"] { width: auto !important; }
 .ltx_p > .ltx_inline-block[style*="width"]:only-child { max-width: 100%; }
+.ltx_minipage, .ltx_parbox { max-width: 100%; } /* boîte (en em : sizeToText) plus large que la colonne étroite */
 .ltx_p:has(> .ltx_inline-block[style*="width"]:only-child) { text-indent: 0; }
 /* \resizebox, \scalebox, \rotatebox : LaTeXML donne à la boîte extérieure la taille transformée, mais la transformation
    (sur un <span> en ligne) ne s'applique pas : taille naturelle, sinon le contenu déborde sur le texte qui suit */
@@ -223,7 +243,7 @@ span.ltx_td, span.ltx_th { white-space: nowrap; }
 .figure-card, .ltx_figure img, img.ltx_graphics {
   background: #fff; color: #000; border-radius: 10px; border: 1px solid var(--border);
 }
-.ltx_figure img, img.ltx_graphics { box-sizing: content-box; max-width: calc(100% - 28px); height: auto; padding: 14px; }
+.ltx_figure img, img.ltx_graphics { box-sizing: content-box; max-width: calc(100% - 30px); height: auto; padding: 14px; } /* 2 × 14 px de marge, 2 × 1 px de bord */
 .figure-card {
   position: relative; display: inline-block; vertical-align: middle; padding: 14px; max-width: 100%;
   box-sizing: border-box; line-height: normal; text-indent: 0; text-align: left;
@@ -235,13 +255,27 @@ span.ltx_td, span.ltx_th { white-space: nowrap; }
   background: none; border: 0; border-radius: 0; padding: 0; box-sizing: border-box; max-width: 100%;
 }
 /* sous-figures (subfigure, subcaption) : côte à côte comme sur arXiv, à la ligne quand la colonne est trop étroite */
-.ltx_flex_figure { display: flex; flex-flow: row wrap; justify-content: center; align-items: flex-start; gap: .8em .6em; }
+.ltx_flex_figure { display: flex; flex-flow: row wrap; justify-content: center; align-items: stretch; gap: .8em .6em; }
+/* sous-figure légendée dessous : légendes d'une rangée sur une même ligne, image centrée dans la place libre (comme le PDF) */
+.ltx_flex_cell:has(> .ltx_figure_panel > figcaption:last-child) { display: flex; flex-direction: column; }
+.ltx_flex_cell > .ltx_figure_panel:has(> figcaption:last-child) { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; }
+.ltx_flex_cell > .ltx_figure_panel:has(> figcaption:last-child) > * { flex-shrink: 0; max-width: 100%; }
+.ltx_flex_cell > .ltx_figure_panel:has(> figcaption:last-child) > :first-child { margin-top: auto; }
+.ltx_flex_cell > .ltx_figure_panel:has(> figcaption:last-child) > :nth-last-child(2) { margin-bottom: auto; }
+/* box-sizing : WebKit retranchait deux fois le cadre (padding + bordure) de la hauteur, image écrasée de 3 % */
+.ltx_flex_cell > .ltx_figure_panel:has(> figcaption:last-child) > img { align-self: center; min-height: 0; box-sizing: border-box; max-width: 100%; }
+/* sous-légende étroite : centrée (justifiée, de grands blancs entre les mots) */
+.ltx_flex_cell .ltx_figure_panel > .ltx_caption { text-align: center; }
 .ltx_flex_cell { flex: 1 1 0; min-width: min(9em, 100%); overflow-x: auto; } /* sous-tableau large : défile dans sa case */
 .ltx_flex_size_1 { flex-basis: 100%; }
 .ltx_flex_break { flex-basis: 100%; height: 0; }
+/* sous-figures que LaTeXML n'a pas su grouper (flex-packed : reader.js) : chaque case garde sa largeur naturelle et la
+   ligne se remplit comme dans TeX ; trop large, elle reste seule */
+.ltx_flex_figure.flex-packed > .ltx_flex_cell { flex: 0 1 auto; min-width: 0; }
+.ltx_flex_figure.flex-packed > .ltx_flex_break { display: none; }
 .ltx_flex_figure .ltx_figure { margin: 0; }
 .ltx_flex_figure .ltx_figure img:not(.figure-card img), .ltx_flex_figure img.ltx_graphics:not(.figure-card img) {
-  padding: 6px; max-width: calc(100% - 12px);
+  padding: 6px; max-width: calc(100% - 14px); /* bordure comprise : sinon 2 px de trop, barre de défilement dans la case */
 }
 /* dessin dans une cellule d'équation : largeur propre, au plus celle de la colonne de texte (unités de conteneur) */
 .paper-content { container-type: inline-size; }
@@ -258,6 +292,7 @@ span.ltx_td, span.ltx_th { white-space: nowrap; }
 /* étiquette faite d'un texte de largeur fixée (minipage, \parbox : encadré tcolorbox, mention en bas de page) : il va
    à la ligne comme dans TeX, ses paragraphes l'un sous l'autre (sinon une seule ligne, réduite en un trait) */
 .figure-label :is(.ltx_minipage, .ltx_parbox) { display: inline-block; white-space: normal; line-height: 1.25; }
+.figure-label.centered-text :is(.ltx_minipage, .ltx_parbox) { text-align: center; }
 .figure-label :is(.ltx_minipage, .ltx_parbox) > .ltx_p,
 .figure-label :is(.ltx_minipage, .ltx_parbox) :is(.ltx_para, .ltx_itemize, .ltx_enumerate, .ltx_description, .ltx_item, .ltx_paragraph) { display: block; }
 /* puce sur la ligne de son texte (ici tout est en span : :first-of-type tomberait sur la puce) */
@@ -295,11 +330,11 @@ a.ams-title:hover { text-decoration: underline; }
 .math-group > mjx-container { white-space: nowrap; }
 
 /* ---- Couleurs de l'auteur ----
-   \textcolor, \colorbox, \cellcolor (--ltx-fg-color, --ltx-bg-color de LaTeXML) et couleurs des formules (mathcolor,
-   mises dans les mêmes variables par fixMathML). Telles quelles sur fond clair ; en mode sombre, même teinte, texte
-   éclairci et fond assombri (le noir imposé devient blanc, un bleu foncé un bleu clair), sauf dans les dessins, toujours
-   sur fond blanc (étiquettes comprises : sorties du SVG, elles sont dans la carte du dessin). Fond blanc ou presque
-   (\colorbox{white}, couleur de la page) : transparent ; filet (\rule, dessiné par son fond) : éclairci comme le texte. Texte invisible révélé : sa propre couleur (app.css, !important). */
+   \textcolor, \colorbox, \fcolorbox, \cellcolor (--ltx-fg-color, --ltx-bg-color, --ltx-border-color de LaTeXML) et
+   couleurs des formules (mathcolor, mises dans les mêmes variables par fixMathML). Telles quelles sur fond clair ; en
+   mode sombre, même teinte, texte et cadre éclaircis, fond assombri (le noir imposé devient blanc, un bleu foncé un bleu
+   clair), sauf dans les dessins, toujours sur fond blanc (étiquettes comprises : sorties du SVG, elles sont dans la
+   carte du dessin). Fond blanc ou presque (\colorbox{white}, couleur de la page) : transparent ; filet (\rule, dessiné par son fond) : éclairci comme le texte. Texte invisible révélé : sa propre couleur (app.css, !important). */
 :is(.paper-content, .preview, .dep-card) [style*="--ltx-fg-color"] { color: var(--ltx-fg-color); }
 :is(.paper-content, .preview, .dep-card) [style*="--ltx-bg-color"] { background-color: var(--ltx-bg-color); }
 @media (prefers-color-scheme: dark) {
@@ -308,6 +343,9 @@ a.ams-title:hover { text-decoration: underline; }
   }
   :root:not([data-theme="light"]) :is(.paper-content, .preview, .dep-card) [style*="--ltx-fg-color"]:not(svg *, .figure-card *) {
     color: oklch(from var(--ltx-fg-color) max(l, 1.05 - l, 0.72) c h);
+  }
+  :root:not([data-theme="light"]) :is(.paper-content, .preview, .dep-card) .ltx_framed[style*="--ltx-border-color"]:not(svg *, .figure-card *) {
+    border-color: oklch(from var(--ltx-border-color) max(l, 1.05 - l, 0.72) c h);
   }
   :root:not([data-theme="light"]) :is(.paper-content, .preview, .dep-card) [style*="--ltx-bg-color"]:not(svg *, .figure-card *) {
     background-color: oklch(from var(--ltx-bg-color) min(l, 1.05 - l, 0.35) c h);
@@ -319,6 +357,9 @@ a.ams-title:hover { text-decoration: underline; }
 }
 :root[data-theme="dark"] :is(.paper-content, .preview, .dep-card) [style*="--ltx-fg-color"]:not(svg *, .figure-card *) {
   color: oklch(from var(--ltx-fg-color) max(l, 1.05 - l, 0.72) c h);
+}
+:root[data-theme="dark"] :is(.paper-content, .preview, .dep-card) .ltx_framed[style*="--ltx-border-color"]:not(svg *, .figure-card *) {
+  border-color: oklch(from var(--ltx-border-color) max(l, 1.05 - l, 0.72) c h);
 }
 :root[data-theme="dark"] :is(.paper-content, .preview, .dep-card) [style*="--ltx-bg-color"]:not(svg *, .figure-card *) {
   background-color: oklch(from var(--ltx-bg-color) min(l, 1.05 - l, 0.35) c h);

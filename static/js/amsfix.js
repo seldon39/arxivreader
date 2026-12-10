@@ -532,11 +532,31 @@ function colorVariables(math) {
   }
 }
 
+// Unités de siunitx (\SI{230}{\volt}, \SI{1}{\mega\ohm}, \SI{5}{\volt\per\micro\metre}) : LaTeXML écrit le nombre, une
+// espace insécable puis l'unité, avec ou sans la classe ltx_unit, mais sans mathvariant="normal" sur les lettres seules
+// (V, M de MΩ, m de µm) : MathJax et le navigateur les mettent en italique. Le TeX (\mathrm{V}) les veut droites.
+function uprightUnits(math) {
+  const units = [...math.querySelectorAll(".ltx_unit")];
+  if ((math.getAttribute("alttext") || "").includes("\\text{\\,}\\mathrm{")) {
+    for (const space of math.querySelectorAll("mtext")) {
+      if (space.textContent === "\u00a0" && /\d$/.test(space.previousElementSibling?.textContent || "") && space.nextElementSibling) {
+        units.push(space.nextElementSibling);
+      }
+    }
+  }
+  for (const unit of units) {
+    for (const mi of [unit, ...unit.querySelectorAll("mi")]) {
+      if (mi.localName === "mi" && !mi.hasAttribute("mathvariant")) mi.setAttribute("mathvariant", "normal");
+    }
+  }
+}
+
 export function fixMathML(content, macros = []) {
   const authorSized = macros.length ? new RegExp(`\\\\(${macros.join("|")})(?![A-Za-z])`) : null;
   for (const math of content.querySelectorAll("math")) {
     colorVariables(math);
     attachScripts(math);
+    uprightUnits(math);
     // Lignes d'un gathered/split/aligned : LaTeXML met rowspacing="0pt", TeX laisse \jot (3 pt ≈ 0,3 em)
     math.querySelectorAll('mtable[displaystyle="true"][rowspacing="0pt"]').forEach((table) => table.setAttribute("rowspacing", "0.3em"));
     const tex = math.getAttribute("alttext") || "";

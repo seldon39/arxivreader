@@ -429,8 +429,16 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   citations; biblatex `.bbl` changed to thebibliography, `_biblatex_bibliography`: done before the first conversion when the
   source loads biblatex, which LaTeXML does not know, so as not to convert a book twice).
   Remaining: lines of a multi-line node slightly tight (LaTeXML stacks them with no line spacing). Side-by-side
-  subfigures (`ltx_flex_figure`): `latexml.css`. Size of figures (drawings, images) relative to the text
-  (`figures.sizeToText`: LaTeXML width at 100 dpi converted to em based on the document's font size, 10pt by default).
+  subfigures (`ltx_flex_figure`): `latexml.css`; captioned subfigures of a row have their captions on one line, image
+  centred in the free space (2609.40232 figs 1-2). All cells `ltx_flex_size_1` with a break after each: LaTeXML could not
+  group the panels (one per row even when side by side in the PDF; same markup as a real `\\`): `flex-packed`
+  (`enhanceContent`), cells at their natural width filling the row like TeX, only if every cell holds an image, drawing,
+  table or box (a text note under a table stays below, 2608.24961 fig. 2; 2611.22201 fig. 6 2×2, 2611.08412 A1-A2).
+  Paragraph label alone in its own node shape (TikZ node of fixed width): centred in the shape, font reduced only if it
+  does not fit (`layoutFigure`, `own`; 2611.12107 fig. 9); never when another paragraph label shares the shape. Size of figures (drawings, images) relative to the text
+  (`figures.sizeToText`: LaTeXML width at 100 dpi converted to em based on the document's font size, 10pt by default);
+  an image taller than the window is capped at 75vh of height (width reduced, never under 20em; full size on click:
+  1706.03762 fig. 1, 2611.08412 fig. B1).
   Hatchings of arXiv pages (development LaTeXML: the tile's `<symbol>` encloses the rest of the drawing, which is then
   invisible; surface filled in black, just before or just after a patterned group with no stroke, or after a
   redefinition of the pattern alone in a `<g>`): repaired at sanitising (`sanitize._repair_patterns`, before
@@ -620,6 +628,11 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   takes it from a fallback font; relations `\not=`, `\not\in`… and the author's `\cancel` left intact. Verified
   on 2610.36240 **in WebKit (copy of the app, ARXIVREADER_EVAL + WINDOWSHOT) and in Chrome**.
 
+- siunitx units (`amsfix.uprightUnits`): LaTeXML writes the number, a no-break space and the unit without
+  `mathvariant="normal"` on single letters (V, the m of µm): set upright, as `\mathrm` in the source (2611.22201
+  table 1). The µ stays slanted with MathJax 3 (its fonts have no upright lowercase Greek). "(" just before a short
+  formula (≤ 30 characters) stays with it (`.nobr`, `enhanceContent`, like the punctuation after a formula): no lonely
+  "(" at the end of a line; a long formula may still wrap away from it (otherwise a very stretched line).
 - Author colors (latexml.css, end): LaTeXML's `--ltx-fg-color` / `--ltx-bg-color`, and the `mathcolor` /
   `mathbackground` of formulas put into these variables by `amsfix.colorVariables` (otherwise MathJax or the browser
   freezes them: imposed black invisible in dark mode). Unchanged in light mode; in dark mode, oklch of the same hue,
@@ -1045,9 +1058,20 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   but the transform (inline span) does not apply: natural size, and the table scrolls horizontally (`eq-scroll`, the
   outermost transformed box). `sidewaystable`: the table is the transformed box and the rotation (on a `<div>`)
   applies: cancelled, read upright. Span cells do not wrap (l, c, r columns); `p{…}` paragraphs and tables with a fixed
-  width do; no automatic hyphenation in any cell, and a word wider than its `p{…}` column overflows it (as in the PDF)
-  instead of being cut. Widths in pt of `p{…}` cells, `\parbox` and minipages are turned into em of the body size
-  (`sizeToText`, outside drawings), so they grow with the text (2611.08412 table C1, 2611.12107 table 5). Author block of zero-width boxes spread over a fixed width (2506.03074v5):
+  width do; no automatic hyphenation in any cell (a word wider than its column still breaks: `attribution_content` in
+  typewriter would otherwise run over the next cell). Widths in pt of `p{…}` cells, `\parbox` and minipages are turned
+  into em of the body size (`sizeToText`, outside drawings; on the box for arXiv's LaTeXML, on the cell's `.ltx_p` for
+  the local one), so they grow with the text, never wider than the column (2611.08412 tables B3 and C1, 2611.12107
+  table 5). Cells on the baseline of their row, as in TeX (a `<td>` is centred by default: next to a top-aligned `p{…}`
+  column the other cells floated mid-row), except rows holding a nested tabular (two-line header `\begin{tabular}[c]`:
+  centred, 2104.04692 tables 1-2) and `\multirow`. `<th>` (headers guessed by LaTeXML, `ltx_guessed_headers`) not bold:
+  bold from the source arrives as `.ltx_font_bold`. Table wider than the column: faded edge on the side that can still
+  scroll (`cut-left`, `cut-right`, `enhanceContent`; tables only, not display equations whose number would fade;
+  overlay scrollbars show nothing otherwise). Captions as `\caption`: centred on one line, otherwise justified with
+  hyphenation (`width: fit-content`), with a gap above a table's top rule; subcaptions centred (narrow: justified
+  they had wide gaps). Subfigure images `border-box` (WebKit took the frame off the height twice: 3 % squashed). `\fbox`/`\fcolorbox` around a `\parbox` or
+  minipage: a framed inline block (the inline frame only surrounded the middle line, "[ ]"), border colour
+  `--ltx-border-color`, lightened in dark mode like the text. Author block of zero-width boxes spread over a fixed width (2506.03074v5):
   each box takes its size, the line wraps, never wider than the column (names and affiliations no longer overlap,
   but are no longer aligned in columns). Checked in Chrome on 8 arXiv papers (no float over the next text, no
   table past the column outside a scroll) and in WebKit.

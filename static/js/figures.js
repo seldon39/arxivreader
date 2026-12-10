@@ -51,13 +51,16 @@ function layoutFigure(card) {
   let minY = 0;
   let maxX = svg.getBoundingClientRect().width;
   let maxY = svg.getBoundingClientRect().height;
-  for (const label of labels) {
+  // boîte de chaque étiquette dans le dessin (coordonnées affichées)
+  const boxes = new Map([...labels].map((label) => {
     const { x, y, w, h } = label.geometry;
     const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => label.matrix.transformPoint(new DOMPoint(px, py)));
-    const boxLeft = (Math.min(...corners.map((p) => p.x)) - (box?.x || 0)) * scale;
-    const boxTop = (Math.min(...corners.map((p) => p.y)) - (box?.y || 0)) * scale;
-    const boxWidth = (Math.max(...corners.map((p) => p.x)) - Math.min(...corners.map((p) => p.x))) * scale;
-    const boxHeight = (Math.max(...corners.map((p) => p.y)) - Math.min(...corners.map((p) => p.y))) * scale;
+    const xs = corners.map((p) => p.x), ys = corners.map((p) => p.y);
+    return [label, { boxLeft: (Math.min(...xs) - (box?.x || 0)) * scale, boxTop: (Math.min(...ys) - (box?.y || 0)) * scale,
+      boxWidth: (Math.max(...xs) - Math.min(...xs)) * scale, boxHeight: (Math.max(...ys) - Math.min(...ys)) * scale }];
+  }));
+  for (const label of labels) {
+    const { boxLeft, boxTop, boxWidth, boxHeight } = boxes.get(label);
     let fontSize = label.basePx * scale;
     label.style.fontSize = `${fontSize}px`;
     let left = boxLeft;
@@ -67,6 +70,7 @@ function layoutFigure(card) {
     // qu'à gauche ; trop haut, police réduite (au plus d'un quart). LaTeXML compte parfois le texte plus large que
     // son encadré (arXiv le laisse déborder).
     let shape = null;
+    let own = false; // paragraphe seul dans son encadré
     if (label.paragraph) {
       shapes ||= shapesOf(svg, scale);
       const around = shapes.filter((s) => s.left <= boxLeft + 1 && boxLeft < s.right && s.top <= boxTop + 1 && boxTop < s.bottom);
@@ -76,20 +80,31 @@ function layoutFigure(card) {
       const room = shape ? Math.max(40, shape.right - margin - boxLeft) : Math.max(boxWidth, svg.getBoundingClientRect().width - boxLeft);
       shape ||= { left: 0, right: Infinity, top: 0, bottom: Infinity };
       for (const paragraph of label.querySelectorAll(".ltx_minipage, .ltx_parbox")) paragraph.style.maxWidth = `${room}px`;
+      // forme propre au nœud (pas un grand cadre autour de plusieurs nœuds) : texte centré dedans, comme TikZ ;
+      // police réduite seulement s'il n'y tient pas (LaTeXML compte mal la hauteur des paragraphes)
+      own = shape.right - shape.left < boxWidth * 1.5 + 2 * margin
+        // une autre étiquette-paragraphe dans la même forme : pas centrées (elles se superposeraient)
+        && ![...labels].some((other) => other !== label && other.paragraph && shape.left <= boxes.get(other).boxLeft + 1
+          && boxes.get(other).boxLeft < shape.right && shape.top <= boxes.get(other).boxTop + 1 && boxes.get(other).boxTop < shape.bottom);
+      // dessin centré (\centering de la figure, repris par les nœuds de largeur fixée) : lignes centrées, sauf listes
+      label.classList.toggle("centered-text", own && svg.classList.contains("ltx_centering") && !label.querySelector(".ltx_itemize, .ltx_enumerate, .ltx_description"));
+      const bottom = own ? shape.bottom - 3 : shape.bottom - Math.min(margin, 6);
+      const start = own ? () => shape.top + 3 : () => boxTop;
       const floor = fontSize * 0.75;
-      for (let i = 0; i < 8 && boxTop + label.offsetHeight > shape.bottom - Math.min(margin, 6) && fontSize > floor; i++) {
+      for (let i = 0; i < 8 && start() + label.offsetHeight > bottom && fontSize > floor; i++) {
         fontSize = Math.max(floor, fontSize * 0.95);
         label.style.fontSize = `${fontSize}px`;
       }
     }
     if (metrics && boxWidth > 0 && !shape) {
-      // plus large que la boîte de TeX : réduite d'autant (au plus de moitié)
+      // plus large que la boîte de TeX : réduite d'autant ; plus de moitié en plus : LaTeXML n'a pas compté une partie
+      // du texte (formule), l'étiquette garde sa taille et part du bord gauche de la boîte
       const width = label.offsetWidth;
-      if (width > boxWidth * 1.02) {
-        fontSize *= Math.max(0.5, boxWidth / width);
+      if (width > boxWidth * 1.02 && width <= boxWidth * 1.5) {
+        fontSize *= boxWidth / width;
         label.style.fontSize = `${fontSize}px`;
       }
-      left = boxLeft + (boxWidth - label.offsetWidth) / 2;
+      left = width > boxWidth * 1.5 ? boxLeft : boxLeft + (boxWidth - label.offsetWidth) / 2;
       // ligne de base : à la hauteur prévue par TeX (hauteur / (hauteur + profondeur) de la boîte)
       const baseline = boxTop + boxHeight * (metrics.height / (metrics.height + metrics.depth || 1));
       top = baseline - label.baselineMark.offsetTop;
@@ -97,8 +112,8 @@ function layoutFigure(card) {
     // paragraphe : posé par le haut de sa boîte, comme arXiv (par sa dernière ligne, l'écart d'interligne avec TeX
     // s'accumulerait en haut : texte trop bas, hors du cadre)
     if (shape) {
-      left = boxLeft;
-      top = boxTop;
+      left = own ? shape.left + (shape.right - shape.left - label.offsetWidth) / 2 : boxLeft;
+      top = own ? shape.top + (shape.bottom - shape.top - label.offsetHeight) / 2 : boxTop;
     }
     // étiquette tournée (« \\subset » vertical d'un diagramme…) : centrée sur sa boîte, tournée du même angle
     const { a, b } = label.matrix;
@@ -143,14 +158,27 @@ export function emptyPictures(root) {
 // Taille des figures rapportée au texte : LaTeXML donne leur largeur en pixels à 100 dpi, le texte de l'article est
 // affiché plus grand que dans le PDF ; une figure y paraissait réduite. Largeur convertie en em d'après le corps du
 // document (10pt par défaut) : même proportion que dans le PDF, suit A+/A−, bornée par la colonne (max-width).
+// Image trop haute pour la fenêtre : hauteur bornée à 75 vh, largeur réduite d'autant (taille réelle : clic).
 export function sizeToText(root, basePt = 10) {
   const pxPerEm = (basePt * 100) / 72.27;
   for (const element of root.querySelectorAll("svg.ltx_picture, img.ltx_graphics")) {
-    if (element.tagName.toLowerCase() === "img" && element.closest("svg")) continue; // image placée dans un dessin : suit le dessin
+    const image = element.tagName.toLowerCase() === "img";
+    if (image && element.closest("svg")) continue; // image placée dans un dessin : suit le dessin
     const raw = element.getAttribute("width") || "";
     if (!/^\d+(\.\d+)?$/.test(raw.trim())) continue; // largeur en pixels seulement (pas de pourcentage)
     const width = parseFloat(raw);
-    if (width > 0) element.style.width = `${(width / pxPerEm).toFixed(3)}em`;
+    if (!(width > 0)) continue;
+    const em = `${(width / pxPerEm).toFixed(3)}em`;
+    const height = image ? parseFloat(element.getAttribute("height")) : 0;
+    // fenêtre basse : jamais moins de 20 em de large (sinon les étiquettes de l'image deviennent illisibles)
+    element.style.width = height > 0 ? `min(${em}, max(${((75 * width) / height).toFixed(3)}vh, 20em))` : em;
+  }
+  // Boîtes de largeur fixée en pt (colonne p{…}, \parbox, minipage) : fixes à l'écran, trop étroites pour le texte
+  // agrandi (mots et nombres coupés). En em, même proportion que dans le PDF ; pas les étiquettes d'un dessin (prepareFigures)
+  // (LaTeXML d'arXiv : largeur sur la boîte ; LaTeXML local : sur le paragraphe .ltx_p de la cellule)
+  for (const box of root.querySelectorAll(":is(.ltx_inline-block, .ltx_parbox, .ltx_minipage, .ltx_td .ltx_p)[style*='pt']")) {
+    const width = parseFloat(box.style.width.match(/^([\d.]+)pt$/)?.[1]);
+    if (width > 0 && !box.closest("svg")) box.style.width = `${(width / basePt).toFixed(3)}em`;
   }
 }
 
