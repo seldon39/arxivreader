@@ -55,12 +55,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         // Essais lancés pendant que l'utilisateur travaille (ARXIVREADER_BACKGROUND=1) : ni icône dans le Dock, ni clavier
         // pris, fenêtres derrière les siennes ; les captures (ARXIVREADER_WINDOWSHOT) se font quand même
-        if ProcessInfo.processInfo.environment["ARXIVREADER_BACKGROUND"] == "1" {
+        if background {
             NSApp.windows.forEach { $0.orderBack(nil) }
         } else {
             NSApp.activate(ignoringOtherApps: true)
         }
-        port = freePort(preferred: isBeta ? 8730 : 8720)
+        // essais en arrière-plan : port quelconque (plusieurs copies lancées en même temps ne se disputent pas 8720 / 8730)
+        port = freePort(preferred: background ? 0 : isBeta ? 8730 : 8720)
         startServer()
     }
 
@@ -188,6 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func serverEnded(_ status: Int32) {
         if quitting { return }
+        if background { return quietExit(tr("Le serveur d'arXivReader s'est arrêté.", "The arXivReader server stopped.")) }
         let alert = NSAlert()
         alert.messageText = tr("Le serveur d'arXivReader s'est arrêté.", "The arXivReader server stopped.")
         alert.informativeText = logTail()
@@ -202,7 +204,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    // Essai en arrière-plan (ARXIVREADER_BACKGROUND=1) : jamais de fenêtre d'alerte devant l'utilisateur ; message dans la sortie
+    let background = ProcessInfo.processInfo.environment["ARXIVREADER_BACKGROUND"] == "1"
+    func quietExit(_ message: String) {
+        quitting = true
+        FileHandle.standardError.write(Data("\(message)\n\(logTail())\n".utf8))
+        server?.terminate()
+        NSApp.terminate(nil)
+    }
+
     func fail(_ message: String, detail: String) {
+        if background { return quietExit(message) }
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = message
