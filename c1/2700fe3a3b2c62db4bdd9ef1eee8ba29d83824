@@ -1,0 +1,44 @@
+static/js/math.js
+  s_a838f9eccd6db6::t_7cad9472461318 83-85
+  s_a838f9eccd6db6::t_fcfc5b17ca62a5 41-42
+  s_a838f9eccd6db6::t_7e281390e7638b 72,80-82,89-108
+  s_a838f9eccd6db6::t_92078c85e5be1d 109-110
+static/js/annotations.js
+  s_a838f9eccd6db6::t_07e2baf395f4f3 15,190,808
+static/js/util.js
+  s_a838f9eccd6db6::t_07e2baf395f4f3 83-93
+static/js/reader.js
+  s_a838f9eccd6db6::t_07e2baf395f4f3 26,2764
+tests/test_mathjax.py
+  s_a838f9eccd6db6::t_37c2860a764958 44-56
+static/css/latexml.css
+  s_a838f9eccd6db6::t_fcfc5b17ca62a5 53-57
+static/css/app.css
+  s_a838f9eccd6db6::t_fcfc5b17ca62a5 328-329,810
+static/vendor/mathjax/README.md
+  s_a838f9eccd6db6::t_c07a98166115be 2-3,5-6,8
+static/vendor/mathjax/fonts/mathjax-bbm-font-extension/chtml.js
+  s_a838f9eccd6db6::t_8a40c6b0cefdd7 1
+static/vendor/mathjax/fonts/mathjax-bboldx-font-extension/chtml.js
+  s_a838f9eccd6db6::t_9b45142e09f7a2 1
+static/vendor/mathjax/fonts/mathjax-dsfont-font-extension/chtml.js
+  s_a838f9eccd6db6::t_0ed94cfad14994 1
+static/vendor/mathjax/fonts/mathjax-mhchem-font-extension/chtml.js
+  s_a838f9eccd6db6::t_4f84b016a6fef0 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c12700fe3a3b2c62db4bdd9ef1eee8ba29d83824",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
