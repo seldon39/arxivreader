@@ -82,6 +82,10 @@ finished work or steps not yet made into an issue.
   (related papers in a new tab): done in 1.19.0. "Read the paper" and "Start from this paper" from the graph in a new tab: done in 1.19.1.
 - arXiv API refusing requests ("Rate exceeded"): give up at once with a clear message, a paper's record from
   the OAI-PMH instead: done in 1.19.2.
+- Figures and tables closer to the PDF (p{} columns at text scale and widened to their longest word, subfigures side
+  by side with aligned captions, cells on the baseline, captions as `\caption`, framed `\parbox`, tall images capped
+  at the window height, faded edge on tables that scroll, siunitx units upright, TikZ paragraph labels centred): done
+  in 1.19.3.
 - [#12](https://github.com/seldon39/arxivreader/issues/12) Cancelling a related-papers build should interrupt
   the request in flight.
 
