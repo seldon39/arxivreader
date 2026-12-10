@@ -1,0 +1,40 @@
+static/js/figures.js
+  s_a838f9eccd6db6::t_bb6211cf5bd22d 73,83-84,89-92,94,100-101,103-104,107,115-116
+  s_a838f9eccd6db6::t_2ddf8a3f13d825 54-55,58-63,85-88,173-174,178-179
+  s_a838f9eccd6db6::t_a47e5f29f3fab8 161,165-166,170-172,175-177,180-181
+static/css/latexml.css
+  s_a838f9eccd6db6::t_5d98b7cb3a7d54 270-273
+  s_a838f9eccd6db6::t_a47e5f29f3fab8 70,152-156,183-187,202,210-212,251,338-342,352-354,366-367
+  s_a838f9eccd6db6::t_7a470297ce6833 277-280
+  s_a838f9eccd6db6::t_2ddf8a3f13d825 203-204,213,233,266-267
+  s_a838f9eccd6db6::t_bb6211cf5bd22d 207-209,263-265,268-269,283,300
+  s_a838f9eccd6db6::t_701eb3946d92e3 368
+static/js/amsfix.js
+  s_a838f9eccd6db6::t_a47e5f29f3fab8 535-553,559
+static/js/reader.js
+  s_a838f9eccd6db6::t_bb6211cf5bd22d 915
+  s_a838f9eccd6db6::t_2ddf8a3f13d825 913-914,973-974
+  s_a838f9eccd6db6::t_7a470297ce6833 921-928
+  s_a838f9eccd6db6::t_a47e5f29f3fab8 907-912,916-919,968-969,971-972,975,978-983,1679-1681
+  s_a838f9eccd6db6::t_7672ffb2ae2646 920
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_39314c6090592e 432-441,1061-1073
+  s_a838f9eccd6db6::t_ab9d0e8893c133 631-635
+  s_a838f9eccd6db6::t_814987b264c5ab 1074
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "22ad2bda761eba818427dbe0301ef906e5c6b2f4",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
