@@ -1,0 +1,22 @@
+macos/main.swift
+  s_a838f9eccd6db6::t_bfd22faa00da1f 60-61,211,969-977
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_a47e5f29f3fab8 1048-1050
+  s_a838f9eccd6db6::t_574ee6fb266172 127-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cde5a055026ef759f8f8508aa2fc8622651daf53",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
