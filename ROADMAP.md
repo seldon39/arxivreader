@@ -81,7 +81,7 @@ finished work or steps not yet made into an issue.
   OpenAlex for a paper Semantic Scholar does not know: done in 1.19.0. Graph button in the reader's toolbar
   (related papers in a new tab): done in 1.19.0. "Read the paper" and "Start from this paper" from the graph in a new tab: done in 1.19.1.
 - arXiv API refusing requests ("Rate exceeded"): give up at once with a clear message, a paper's record from
-  the OAI-PMH instead: in the next version.
+  the OAI-PMH instead: done in 1.19.2.
 - [#12](https://github.com/seldon39/arxivreader/issues/12) Cancelling a related-papers build should interrupt
   the request in flight.
 
