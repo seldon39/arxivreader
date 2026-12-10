@@ -124,8 +124,9 @@ text coming from arXiv, Semantic Scholar, Zotero or an AI goes through text or `
   next one in a tab), `ARXIVREADER_SNAPSHOT=fichier.png` (image of the page), `ARXIVREADER_WINDOWSHOT=fichier.png`
   (whole window and report in `fichier.png.txt`), `ARXIVREADER_EVAL` (JavaScript run on load),
   `ARXIVREADER_SNAPSHOT_DELAY`, `ARXIVREADER_BACKGROUND=1` (no Dock icon, keyboard focus left alone, windows behind the
-  user's, any free port, no alert window: a stopped server is written to the output and the copy quits;
-  `applicationDidFinishLaunching`, `quietExit` and the activation policy in `macos/main.swift`). Do not take over the user's
+  user's, any free port, no alert window: a stopped server is written to the output and the copy quits; the page
+  stays "visible" for WebKit, full-speed timers and window shots, private `_setWindowOcclusionDetectionEnabled:`, no App
+  Nap; `applicationDidFinishLaunching`, `quietExit`, `Tab` and the activation policy in `macos/main.swift`). Do not take over the user's
   screen: always set `ARXIVREADER_BACKGROUND=1`. Not for `ARXIVREADER_FULLSCREEN` or `ARXIVREADER_MENU` runs, which need
   the application in front.
   `ARXIVREADER_MENU=view.tab.3,go.feed` chooses menu items one by one (one per second, from 3 s on), each given by its
@@ -1044,7 +1045,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   but the transform (inline span) does not apply: natural size, and the table scrolls horizontally (`eq-scroll`, the
   outermost transformed box). `sidewaystable`: the table is the transformed box and the rotation (on a `<div>`)
   applies: cancelled, read upright. Span cells do not wrap (l, c, r columns); `p{…}` paragraphs and tables with a fixed
-  width do; no automatic hyphenation in any cell. Author block of zero-width boxes spread over a fixed width (2506.03074v5):
+  width do; no automatic hyphenation in any cell, and a word wider than its `p{…}` column overflows it (as in the PDF)
+  instead of being cut. Widths in pt of `p{…}` cells, `\parbox` and minipages are turned into em of the body size
+  (`sizeToText`, outside drawings), so they grow with the text (2611.08412 table C1, 2611.12107 table 5). Author block of zero-width boxes spread over a fixed width (2506.03074v5):
   each box takes its size, the line wraps, never wider than the column (names and affiliations no longer overlap,
   but are no longer aligned in columns). Checked in Chrome on 8 arXiv papers (no float over the next text, no
   table past the column outside a scroll) and in WebKit.

@@ -57,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // pris, fenêtres derrière les siennes ; les captures (ARXIVREADER_WINDOWSHOT) se font quand même
         if background {
             NSApp.windows.forEach { $0.orderBack(nil) }
+            // ni App Nap ni minuteries espacées pendant l'essai
+            backgroundActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "essai")
         } else {
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -206,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     // Essai en arrière-plan (ARXIVREADER_BACKGROUND=1) : jamais de fenêtre d'alerte devant l'utilisateur ; message dans la sortie
     let background = ProcessInfo.processInfo.environment["ARXIVREADER_BACKGROUND"] == "1"
+    var backgroundActivity: NSObjectProtocol?
     func quietExit(_ message: String) {
         quitting = true
         FileHandle.standardError.write(Data("\(message)\n\(logTail())\n".utf8))
@@ -963,6 +966,15 @@ final class Tab: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNavigationDele
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         webView = DropWebView(frame: .zero, configuration: config)
+        // essai en arrière-plan : fenêtre cachée par celles de l'utilisateur, mais page tenue pour visible (sinon WebKit
+        // ralentit ses minuteries et ne dessine plus : ARXIVREADER_EVAL en retard, captures vides). Réglage privé de WebKit.
+        if ProcessInfo.processInfo.environment["ARXIVREADER_BACKGROUND"] == "1" {
+            let setter = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+            if let method = class_getInstanceMethod(WKWebView.self, setter) {
+                typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+                unsafeBitCast(method_getImplementation(method), to: Setter.self)(webView, setter, false)
+            }
+        }
         window = TabWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
