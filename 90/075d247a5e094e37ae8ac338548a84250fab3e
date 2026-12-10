@@ -1,0 +1,27 @@
+static/css/latexml.css
+  s_a838f9eccd6db6::t_329a240da6ca53 228-232,236
+  s_a838f9eccd6db6::t_d286eb4583c65c 235
+  s_a838f9eccd6db6::t_1e3203938344f6 233
+  s_a838f9eccd6db6::t_65a6a30dbb0584 234
+static/js/figures.js
+  s_a838f9eccd6db6::t_329a240da6ca53 183-186,188-194
+  s_a838f9eccd6db6::t_1e3203938344f6 187
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_e4e2389edd0e45 1061-1067
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "90075d247a5e094e37ae8ac338548a84250fab3e",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
