@@ -15,7 +15,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from . import db, s2
-from .arxiv import ATOM, ArxivError, fetch_metadata, parse_arxiv_id, with_retry
+from .arxiv import ATOM, ArxivError, ArxivRateLimited, api_get, fetch_metadata, parse_arxiv_id, with_retry
 from .config import USER_AGENT
 from .library import paper_dir
 from .relevance import STOPWORDS, _ascii, author_key, followed_author, follows, same_person
@@ -275,8 +275,11 @@ def complete_author_name(name, categories, colleagues=()):
     if not surname or not wanted:
         return None
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=40) as client:
-        response = with_retry(lambda: client.get("https://export.arxiv.org/api/query", params={
-            "search_query": f"au:{surname} AND ({' OR '.join(f'cat:{c}' for c in categories)})", "max_results": 100}))
+        try:
+            response = api_get(client, {
+                "search_query": f"au:{surname} AND ({' OR '.join(f'cat:{c}' for c in categories)})", "max_results": 100})
+        except ArxivRateLimited:
+            return None
     if response.status_code != 200:
         return None
     counts = Counter()
@@ -345,9 +348,9 @@ def followed_author_papers(categories, per_author=30, days=60, stop=None):
                 continue
             if index:
                 time.sleep(3.1)
-            response = with_retry(lambda: client.get("https://export.arxiv.org/api/query", params={
+            response = api_get(client, {  # refus d'arXiv : l'étape s'arrête (redemandée au prochain passage)
                 "search_query": f"au:{surname}", "sortBy": "submittedDate", "sortOrder": "descending",
-                "max_results": per_author}))
+                "max_results": per_author})
             if response.status_code != 200:
                 continue
             initials = _initials_only(author) or len(author.split()) < 2  # connu par l'initiale seulement : catégories du feed exigées en plus

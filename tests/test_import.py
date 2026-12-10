@@ -385,6 +385,63 @@ class NoLongRequests(unittest.TestCase):
             self.assertEqual(arxiv.patient_get(client, "https://export.arxiv.org/api/query").status_code, 200)
         self.assertEqual(client.get.call_args.kwargs["timeout"], 120)
 
+    def test_arxiv_refusal_fails_fast(self):
+        """« Rate exceeded » sans Retry-After : pas d'essais, et pas de requête pendant la pause qui suit."""
+        import httpx
+        from unittest import mock
+        from app import arxiv
+        refused = httpx.Response(429, text="Rate exceeded.")
+        client = mock.Mock()
+        client.get.return_value = refused
+        with mock.patch.object(arxiv, "_refused_until", 0.0), mock.patch.object(arxiv.time, "sleep") as slept:
+            with self.assertRaises(arxiv.ArxivRateLimited):
+                arxiv.api_get(client, {"id_list": "0806.2370"})
+            with self.assertRaises(httpx.HTTPError):  # aussi une erreur httpx, pour les appels qui n'attendent qu'elles
+                arxiv.api_get(client, {"id_list": "0806.2370"})
+            self.assertEqual(client.get.call_count, 1)
+            slept.assert_not_called()
+        # 429 avec délai donné : les essais habituels
+        client = mock.Mock()
+        client.get.side_effect = [httpx.Response(429, headers={"Retry-After": "2"}), httpx.Response(200, text="ok")]
+        with mock.patch.object(arxiv, "_refused_until", 0.0), mock.patch.object(arxiv.time, "sleep"):
+            self.assertEqual(arxiv.api_get(client, {}).status_code, 200)
+
+    def test_metadata_from_oai_when_the_api_refuses(self):
+        import httpx
+        from unittest import mock
+        from app import arxiv
+        oai = """<?xml version="1.0" encoding="UTF-8"?><OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><GetRecord><record>
+          <metadata><arXivRaw xmlns="http://arxiv.org/OAI/arXivRaw/"><id>1009.4405</id>
+          <version version="v1"><date>Wed, 22 Sep 2010 16:10:57 GMT</date></version>
+          <version version="v2"><date>Sun, 26 Sep 2010 17:36:45 GMT</date></version>
+          <version version="v3"><date>Tue, 13 Mar 2012 18:35:11 GMT</date></version>
+          <title>Berezin-Toeplitz quantization on Kaehler
+            manifolds</title><authors>Xiaonan Ma, George Marinescu</authors>
+          <categories>math.DG math-ph math.CV</categories><comments>45 pages</comments>
+          <journal-ref>J. Reine Angew. Math. 662 (2012), 1-56</journal-ref><doi>10.1515/CRELLE.2011.133</doi>
+          <abstract>We study Donaldson&#39;s Q-operator.</abstract></arXivRaw></metadata></record></GetRecord></OAI-PMH>"""
+        missing = """<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><error code="idDoesNotExist">no</error></OAI-PMH>"""
+
+        def answer(url, params=None, **kwargs):
+            if "export.arxiv.org" in url:
+                return httpx.Response(429, text="Rate exceeded.")
+            return httpx.Response(200, text=oai if params["identifier"] == "oai:arXiv.org:1009.4405" else missing,
+                                  request=httpx.Request("GET", url))
+        with mock.patch.object(arxiv, "_refused_until", 0.0), mock.patch.object(arxiv.time, "sleep"), \
+                mock.patch("httpx.Client.get", autospec=True, side_effect=lambda self, url, **kw: answer(url, **kw)):
+            meta = arxiv.fetch_metadata("1009.4405")
+            self.assertEqual((meta.version, meta.title, meta.authors), (3, "Berezin-Toeplitz quantization on Kaehler manifolds",
+                                                                        ["Xiaonan Ma", "George Marinescu"]))
+            self.assertEqual((meta.primary_category, meta.categories[1], meta.doi, meta.comment), ("math.DG", "math-ph", "10.1515/CRELLE.2011.133", "45 pages"))
+            self.assertEqual((meta.published, meta.updated), ("2010-09-22T16:10:57Z", "2012-03-13T18:35:11Z"))
+            self.assertEqual(meta.abstract, "We study Donaldson's Q-operator.")
+            older = arxiv.fetch_metadata("1009.4405v2")  # version plus ancienne : son numéro et sa date
+            self.assertEqual((older.version, older.updated), (2, "2010-09-26T17:36:45Z"))
+            with self.assertRaises(arxiv.ArxivError):
+                arxiv.fetch_metadata("1009.4405v9")
+            with self.assertRaises(arxiv.ArxivError):
+                arxiv.fetch_metadata("2613.00001")
+
     def test_failed_background_import_is_restarted(self):
         import pathlib
         import tempfile

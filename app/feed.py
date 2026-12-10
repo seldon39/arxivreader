@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 
 from . import db, journals, profile, relevance, s2
-from .arxiv import ATOM, ARXIV_NS, extract_ids, with_retry
+from .arxiv import ATOM, ARXIV_NS, api_get, extract_ids, with_retry
 from .config import FEED_CATEGORIES, USER_AGENT
 
 log = logging.getLogger("arxivreader.feed")
@@ -84,8 +84,7 @@ def repair_abstracts(batch=50):
             if start:
                 time.sleep(3)  # arXiv : une requête toutes les 3 s au plus
             chunk = ids[start:start + batch]
-            response = with_retry(lambda: client.get("https://export.arxiv.org/api/query",
-                                                     params={"id_list": ",".join(chunk), "max_results": len(chunk)}))
+            response = api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)})
             response.raise_for_status()
             with db.connect() as connection:
                 for entry in ET.fromstring(response.text).findall(f"{ATOM}entry"):
@@ -643,8 +642,7 @@ def lookup_ids(text, limit=200):
     with _client() as client:
         for start in range(0, len(ids), 50):
             batch = ids[start:start + 50]
-            response = with_retry(lambda: client.get("https://export.arxiv.org/api/query",
-                                                     params={"id_list": ",".join(batch), "max_results": len(batch)}))
+            response = api_get(client, {"id_list": ",".join(batch), "max_results": len(batch)})
             response.raise_for_status()
             for entry in ET.fromstring(response.text).findall(f"{ATOM}entry"):
                 entry_id = entry.findtext(f"{ATOM}id") or ""

@@ -32,6 +32,15 @@ class ArxivUnavailable(ArxivError):
     à redemander plus tard (jamais enregistré comme « pas de source » ou « pas de PDF »)."""
 
 
+class ArxivRateLimited(ArxivUnavailable, httpx.HTTPError):
+    """L'API d'arXiv refuse les requêtes (429 « Rate exceeded » sans délai donné : limite par adresse IP, partagée sur
+    un réseau d'université) : abandon aussitôt, sans les essais de with_retry (chacun peut attendre 30 s avant d'être
+    refusé). Aussi une erreur httpx, pour les appels qui n'attendent que celles-ci (repli, « non vérifié »…)."""
+
+    def __init__(self, message="arXiv API refuses requests for now (rate exceeded)"):
+        super().__init__(message)
+
+
 def parse_arxiv_id(text):
     """Renvoie (identifiant sans version, version ou None) à partir d'un identifiant ou d'une URL."""
     text = DATACITE.sub("arXiv:", text.strip())
@@ -109,6 +118,34 @@ def with_retry(send, retry_on=(429, 503), delays=(3, 6, 9), sleep=None):
 
 
 API = "https://export.arxiv.org/api/query"
+# après un refus de l'API, les appels suivants échouent sans requête pendant ce temps (s) : chaque nouvelle requête
+# repousserait la fin de la limite
+REFUSAL_PAUSE = 300
+_refused_until = 0.0
+
+
+def _refused(response):
+    return response.status_code == 429 and not response.headers.get("Retry-After", "").strip().isdigit()
+
+
+def api_get(client, params):
+    """GET à l'API d'arXiv (fiches, recherche) : comme patient_get, mais un refus (« Rate exceeded », sans
+    Retry-After) lève ArxivRateLimited aussitôt, et les appels des REFUSAL_PAUSE secondes suivantes aussi, sans
+    requête. Un 429 avec Retry-After, un 503, un délai dépassé gardent les essais de patient_get."""
+    def send(**extra):
+        global _refused_until
+        if time.monotonic() < _refused_until:
+            raise ArxivRateLimited()
+        response = client.get(API, params=params, **extra)
+        if _refused(response):
+            _refused_until = time.monotonic() + REFUSAL_PAUSE
+            raise ArxivRateLimited()
+        return response
+    try:
+        return with_retry(send)
+    except httpx.TimeoutException:
+        time.sleep(3)
+        return with_retry(lambda: send(timeout=120))
 
 
 def patient_get(client, url, **kwargs):
@@ -142,9 +179,12 @@ def _paced(send):
 
 
 def fetch_metadata(arxiv_id):
-    # arXiv demande au plus une requête toutes les 3 s : nouvelle tentative si elle répond 429/503
+    # arXiv demande au plus une requête toutes les 3 s : nouvelle tentative si elle répond 503 (ou 429 avec délai)
     with _client() as client:
-        response = _paced(lambda: patient_get(client, API, params={"id_list": arxiv_id}))
+        try:
+            response = _paced(lambda: api_get(client, {"id_list": arxiv_id}))
+        except ArxivRateLimited:
+            return oai_metadata(arxiv_id)  # l'API refuse : la notice de l'OAI-PMH, qui a sa propre limite
     # identifiant mal formé (math/9999999) : l'API répond 400 avec une entrée « Error » (<id>…/api/errors#…</id>) ;
     # identifiant bien formé mais inexistant (2613.00001) : 200 sans entrée
     if response.status_code == 400 and "/api/errors" in response.text:
@@ -176,6 +216,59 @@ def _metadata(arxiv_id, entry):
     )
 
 
+OAI = "https://oaipmh.arxiv.org/oai"
+RAW = "{http://arxiv.org/OAI/arXivRaw/}"
+OAI_TIMEOUT = httpx.Timeout(30, connect=10, read=20)
+
+
+def oai_metadata(arxiv_id):
+    """Fiche d'après l'OAI-PMH d'arXiv (notice arXivRaw), quand l'API refuse les requêtes. Elle décrit la dernière
+    version : pour une version plus ancienne demandée (« …v2 »), son numéro et sa date, mais titre et résumé de la
+    dernière. Échec de l'OAI-PMH : ArxivRateLimited (la cause première), pas une erreur de plus."""
+    from email.utils import parsedate_to_datetime
+    from .feed import _split_raw_authors  # feed importe ce module
+
+    bare = strip_subject_class(re.sub(r"v\d+$", "", arxiv_id))
+    wanted = re.search(r"v(\d+)$", arxiv_id)
+    try:
+        with _client() as client:
+            response = client.get(OAI, params={"verb": "GetRecord", "identifier": f"oai:arXiv.org:{bare}",
+                                               "metadataPrefix": "arXivRaw"}, timeout=OAI_TIMEOUT)
+        response.raise_for_status()
+        root = ET.fromstring(response.text)
+    except (httpx.HTTPError, ET.ParseError) as error:
+        raise ArxivRateLimited() from error
+    if any(e.get("code") == "idDoesNotExist" for e in root.iter("{http://www.openarchives.org/OAI/2.0/}error")):
+        raise ArxivError(f"Article {arxiv_id} introuvable sur arXiv")
+    raw = root.find(f".//{RAW}arXivRaw")
+    if raw is None or not _text(raw, f"{RAW}title"):
+        raise ArxivRateLimited()
+    dates = []
+    for v in raw.findall(f"{RAW}version"):
+        try:
+            dates.append(parsedate_to_datetime(v.findtext(f"{RAW}date")).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        except (TypeError, ValueError):
+            dates.append("")
+    version = int(wanted.group(1)) if wanted else len(dates) or 1
+    if dates and version > len(dates):
+        raise ArxivError(f"Article {arxiv_id} introuvable sur arXiv")
+    categories = _text(raw, f"{RAW}categories").split()
+    return Metadata(
+        arxiv_id=arxiv_id,
+        version=version,
+        title=_text(raw, f"{RAW}title"),
+        authors=_split_raw_authors(raw.findtext(f"{RAW}authors")),
+        abstract=_text(raw, f"{RAW}abstract"),
+        published=dates[0] if dates else "",
+        updated=dates[version - 1] if dates else "",
+        categories=categories,
+        primary_category=categories[0] if categories else "",
+        doi=_text(raw, f"{RAW}doi"),
+        journal_ref=_text(raw, f"{RAW}journal-ref"),
+        comment=_text(raw, f"{RAW}comments"),
+    )
+
+
 def fetch_latest(arxiv_ids):
     """Fiche de la dernière version de chaque article, en une requête par centaine d'articles : {identifiant: Metadata}."""
     ids = list(dict.fromkeys(arxiv_ids))
@@ -183,7 +276,7 @@ def fetch_latest(arxiv_ids):
     with _client() as client:
         for start in range(0, len(ids), 100):
             chunk = ids[start:start + 100]
-            response = _paced(lambda: patient_get(client, API, params={"id_list": ",".join(chunk), "max_results": len(chunk)}))
+            response = _paced(lambda: api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)}))
             response.raise_for_status()
             for entry in ET.fromstring(response.text).findall(f"{ATOM}entry"):
                 key = re.search(r"abs/(.+?)(?:v\d+)?$", _text(entry, f"{ATOM}id"))
@@ -199,7 +292,7 @@ def fetch_titles(arxiv_ids):
     with _client() as client:
         for start in range(0, len(ids), 100):
             chunk = ids[start:start + 100]
-            response = _paced(lambda: patient_get(client, API, params={"id_list": ",".join(chunk), "max_results": len(chunk)}))
+            response = _paced(lambda: api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)}))
             response.raise_for_status()
             for entry in ET.fromstring(response.text).findall(f"{ATOM}entry"):
                 key = re.search(r"abs/(.+?)(?:v\d+)?$", _text(entry, f"{ATOM}id"))

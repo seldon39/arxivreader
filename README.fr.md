@@ -815,7 +815,7 @@ quand un service change, pièges connus), lu automatiquement par Claude Code (`C
 
 ```
 app/            serveur Python (FastAPI)
-  arxiv.py      identifiants, métadonnées (API arXiv), téléchargement du HTML
+  arxiv.py      identifiants, métadonnées (API arXiv, OAI-PMH quand elle refuse), téléchargement du HTML
   sanitize.py   nettoyage du HTML
   structure.py  sommaire, énoncés, preuves, dépendances, bibliographie
   texsource.py  lecture de la source TeX (options de classe, police, étiquettes de listes ; expansion avec l'origine de chaque ligne)

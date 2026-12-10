@@ -55,6 +55,8 @@ These are not negotiable; a change that weakens one of them will not be merged.
   Semantic Scholar, zbMATH's citation matcher, Zotero, GitHub releases, the AI provider the user chose). Links to
   outside sites (DOI, MathSciNet, zbMATH) open in the browser, only when clicked; the server asks zbMATH about a
   reference only when the reader points at its zbMATH link.
+- **The arXiv API** (`export.arxiv.org`) is called only through `arxiv.api_get` (immediate stop when arXiv refuses
+  requests), never with a bare `client.get`, and at most once every 3 s (`arxiv._paced`, `search._wait_turn`).
 - **The user's keys** (Semantic Scholar, Gemini, Zotero) are typed by the user in the settings; they never
   appear in code, logs or error messages, and on macOS and Windows are stored in the system keychain
   (`app/keystore.py`, with `ARXIVREADER_KEYCHAIN=1`; on Linux, or if the keychain refuses, they stay in the library's

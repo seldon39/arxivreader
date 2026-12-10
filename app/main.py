@@ -30,7 +30,7 @@ from pydantic import BaseModel
 
 from . import (ai, aithemes, alerts, annotations, bibtex, bookjob, check, notesync, safety, citations, crossrefs, db, export, feed, feedprune, folders, fulltext, journals, latexml, library, localpdf, onboarding, profile, providers, related, relatedshare, texfile,
                relevance, search, texexport, updates, zotero)
-from .arxiv import ArxivError, fetch_metadata, paper_key, parse_arxiv_id, strip_subject_class
+from .arxiv import ArxivError, ArxivRateLimited, fetch_metadata, paper_key, parse_arxiv_id, strip_subject_class
 from .config import HOST, PORT, STATIC, TOKEN, TOKEN_FILE
 from .sanitize import clean_stored
 
@@ -205,6 +205,8 @@ def _failed(error):
     """Service extérieur en échec (arXiv, Semantic Scholar…) : 502, avec le type de l'erreur. Connexion impossible
     ou sans réponse (pas de réseau, adresse introuvable, délai dépassé : Mac qui sort de veille, Wi-Fi qui se reconnecte) : code « offline », que la
     page traduit en clair (et le feed réessaie de lui-même)."""
+    if isinstance(error, ArxivRateLimited):  # l'API d'arXiv refuse les requêtes : la page le dit en clair
+        return JSONResponse({"code": "arxiv-rate-limited", "error": str(error)}, status_code=502)
     if isinstance(error, (httpx.ConnectError, httpx.TimeoutException)):
         return JSONResponse({"code": "offline", "error": f"{type(error).__name__}: {error}"}, status_code=502)
     return JSONResponse({"error": f"{type(error).__name__}: {error}"}, status_code=502)
@@ -427,6 +429,8 @@ async def _import(body):
              "doi": body.doi, "journal_ref": body.journal_ref}
     try:
         return await run_in_threadpool(library.quick_add, body.query, known, body.library)
+    except ArxivRateLimited as error:
+        return _failed(error)
     except ArxivError as error:
         return JSONResponse({"error": str(error)}, status_code=400)
     except Exception as error:  # réseau, page inattendue…
@@ -461,6 +465,8 @@ async def quick_add(body: QuickAddRequest):
              "doi": body.doi, "journal_ref": body.journal_ref}
     try:
         paper = await run_in_threadpool(library.quick_add, body.query, known)
+    except ArxivRateLimited as error:
+        return _failed(error)
     except ArxivError as error:
         return JSONResponse({"error": str(error)}, status_code=400)
     except Exception as error:
@@ -1248,8 +1254,8 @@ def open_paper_version(paper_id: str, version: int):
         return library.open_version(paper, version)
     except ValueError as error:
         raise HTTPException(400, str(error))
-    except ArxivError as error:
-        return JSONResponse({"code": "offline", "error": str(error)}, status_code=502)
+    except ArxivError as error:  # refus d'arXiv : son propre code ; sinon arXiv injoignable
+        return _failed(error) if isinstance(error, ArxivRateLimited) else JSONResponse({"code": "offline", "error": str(error)}, status_code=502)
 
 
 @app.get("/api/papers/{paper_id}/importing")
@@ -1491,6 +1497,8 @@ async def find_arxiv(body: FindArxivRequest):
     try:
         arxiv_id, _ = parse_arxiv_id(body.query[:500])
         meta = await run_in_threadpool(fetch_metadata, arxiv_id)  # l'article existe bien
+    except ArxivRateLimited as error:
+        return _failed(error)
     except ArxivError as error:
         return JSONResponse({"error": str(error)}, status_code=400)
     except Exception as error:  # réseau

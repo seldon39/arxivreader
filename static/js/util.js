@@ -147,7 +147,8 @@ export function toastError(error) {
     toast(error.message, { error: true, duration: 12000, action: { label: t("reader.reload"), icon: icons.refresh, onClick: () => dispatchEvent(new HashChangeEvent("hashchange")) } });
     return;
   }
-  toast(error?.code === "offline" ? t("error.offline") : t("error.generic", { message: error?.message || String(error) }),
+  toast(error?.code === "offline" ? t("error.offline") : error?.code === "arxiv-rate-limited" ? t("error.arxivRateLimited")
+    : t("error.generic", { message: error?.message || String(error) }),
     { error: true, duration: 6000 });
 }
 

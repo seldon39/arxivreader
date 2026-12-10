@@ -53,6 +53,7 @@ const knownOf = (item) => ({ title: item.title, authors: item.authors || [], abs
 
 function errorText(error) {
   if (error.code === "offline") return t("feed.error.offline");
+  if (error.code === "arxiv-rate-limited") return t("error.arxivRateLimited");
   const message = error.message;
   const known = { "rate-limited": "feed.error.rateLimited", "no-seed": "feed.error.noSeed", "bad-key": "feed.error.badKey",
     "arxiv-timeout": "feed.error.timeout" };

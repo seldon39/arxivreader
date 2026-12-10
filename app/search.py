@@ -12,11 +12,10 @@ from datetime import date, timedelta
 import httpx
 
 from . import db, journals, relevance
-from .arxiv import ARXIV_NS, ATOM, with_retry
+from .arxiv import ARXIV_NS, ATOM, api_get
 from .config import USER_AGENT
 from .feed import tex_text
 
-API = "https://export.arxiv.org/api/query"
 OPENSEARCH = "{http://a9.com/-/spec/opensearch/1.1/}"
 PAGE_SIZE = 25
 MAX_START = 2000            # arXiv ne renvoie pas au-delà de quelques milliers de résultats par requête
@@ -226,11 +225,7 @@ def _fetch(expression, ids, sort, start, count):
         params["id_list"] = ",".join(ids[:50])
     _wait_turn()
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True) as client:
-        try:
-            response = with_retry(lambda: client.get(API, params=params))
-        except httpx.TimeoutException:  # API d'arXiv parfois très lente (lundi matin…) : un second essai, plus patient
-            time.sleep(3)
-            response = with_retry(lambda: client.get(API, params=params, timeout=120))
+        response = api_get(client, params)  # lente : second essai patient ; refus d'arXiv : ArxivRateLimited aussitôt
     if response.status_code == 400:  # requête refusée par arXiv (syntaxe) : erreur de l'utilisateur, pas du réseau
         raise SearchError("Recherche refusée par arXiv : vérifiez les mots et les champs")
     response.raise_for_status()

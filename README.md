@@ -775,7 +775,7 @@ when a service changes, known pitfalls), read automatically by Claude Code (`CLA
 
 ```
 app/            Python server (FastAPI)
-  arxiv.py      identifiers, metadata (arXiv API), HTML download
+  arxiv.py      identifiers, metadata (arXiv API, OAI-PMH when it refuses), HTML download
   sanitize.py   HTML cleaning
   structure.py  table of contents, statements, proofs, dependencies, bibliography
   texsource.py  reading the TeX source (class options, font, list labels; expansion with the origin of each line)
