@@ -1,0 +1,176 @@
+tests/mathjax_in_node.mjs
+  s_a838f9eccd6db6::t_81a27d59a7cfb2 97
+  s_a838f9eccd6db6::t_51c1950f0fcd22 172
+  s_a838f9eccd6db6::t_629699343d592c 175
+static/js/math.js
+  s_a838f9eccd6db6::t_86a225afbcbc9a 50-51,69-71,77
+  s_a838f9eccd6db6::t_81a27d59a7cfb2 72-74
+app/version.py
+  s_a838f9eccd6db6::t_5a977260692b7f 3
+tests/test_mathjax.py
+  s_a838f9eccd6db6::t_9115ee41b32538 31-32
+static/vendor/mathjax/README.md
+  s_a838f9eccd6db6::t_422a51c0dff148 1-6
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/accents-b-i.js
+  s_a838f9eccd6db6::t_96c820aaac707c 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/accents.js
+  s_a838f9eccd6db6::t_eaf7ab3d13be8f 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/arrows.js
+  s_a838f9eccd6db6::t_32523aa38d5f3b 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/braille-d.js
+  s_a838f9eccd6db6::t_f69aca473b8c5f 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/braille.js
+  s_a838f9eccd6db6::t_5d565d5fc51dce 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/calligraphic.js
+  s_a838f9eccd6db6::t_8828c1b7fb74aa 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/cherokee.js
+  s_a838f9eccd6db6::t_042e12c3fea485 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/cyrillic-ss.js
+  s_a838f9eccd6db6::t_8d6ae71b4eb516 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/cyrillic.js
+  s_a838f9eccd6db6::t_974d76dcef089a 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/devanagari.js
+  s_a838f9eccd6db6::t_699409d15d2d64 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/greek-ss.js
+  s_a838f9eccd6db6::t_176bbded250519 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/hebrew.js
+  s_a838f9eccd6db6::t_e0146b7be0c2f8 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/latin-b.js
+  s_a838f9eccd6db6::t_383d8122984429 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/latin-i.js
+  s_a838f9eccd6db6::t_89f3d4e2027505 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/latin.js
+  s_a838f9eccd6db6::t_8cb75a163a6fa7 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/marrows.js
+  s_a838f9eccd6db6::t_fa1e89bfb928ff 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/math.js
+  s_a838f9eccd6db6::t_366621a745d22e 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/monospace-ex.js
+  s_a838f9eccd6db6::t_3b74198df8085e 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/monospace-l.js
+  s_a838f9eccd6db6::t_bd54956908d45d 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/monospace.js
+  s_a838f9eccd6db6::t_605465e1e88f91 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/mshapes.js
+  s_a838f9eccd6db6::t_5d360385b97213 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/phonetics-ss.js
+  s_a838f9eccd6db6::t_303aa694fcc1b0 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/phonetics.js
+  s_a838f9eccd6db6::t_88cf50147ac16c 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/sans-serif-b.js
+  s_a838f9eccd6db6::t_7d9eeb7b47a46f 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/sans-serif-bi.js
+  s_a838f9eccd6db6::t_a526d63e0bd2b5 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/sans-serif-ex.js
+  s_a838f9eccd6db6::t_ff9145d3a8b131 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/sans-serif-i.js
+  s_a838f9eccd6db6::t_d38f0f65e302f9 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/sans-serif-r.js
+  s_a838f9eccd6db6::t_00599c4fe14cd2 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/sans-serif.js
+  s_a838f9eccd6db6::t_c27eb572a269d5 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/script.js
+  s_a838f9eccd6db6::t_b914275d7d6395 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/shapes.js
+  s_a838f9eccd6db6::t_7a08cfa55393ad 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/symbols-b-i.js
+  s_a838f9eccd6db6::t_b34261713d4a4a 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/symbols.js
+  s_a838f9eccd6db6::t_2ca0b3852fa3d3 1
+static/vendor/mathjax/fonts/mathjax-newcm-font/chtml/dynamic/variants.js
+  s_a838f9eccd6db6::t_a14b77a75ade85 1
+static/vendor/mathjax/input/tex/extensions/action.js
+  s_a838f9eccd6db6::t_6862865ad4c568 1
+static/vendor/mathjax/input/tex/extensions/ams.js
+  s_a838f9eccd6db6::t_5db2bf3b97b2bc 1
+static/vendor/mathjax/input/tex/extensions/amscd.js
+  s_a838f9eccd6db6::t_eb41166f8a478d 1
+static/vendor/mathjax/input/tex/extensions/autoload.js
+  s_a838f9eccd6db6::t_9dffbf51104a5b 1
+static/vendor/mathjax/input/tex/extensions/bboldx.js
+  s_a838f9eccd6db6::t_9e6df9fa634624 1
+static/vendor/mathjax/input/tex/extensions/bbox.js
+  s_a838f9eccd6db6::t_bcf94fdc65f209 1
+static/vendor/mathjax/input/tex/extensions/begingroup.js
+  s_a838f9eccd6db6::t_01e38e87d2ca8e 1
+static/vendor/mathjax/input/tex/extensions/boldsymbol.js
+  s_a838f9eccd6db6::t_117a8a02c0e9ef 1
+static/vendor/mathjax/input/tex/extensions/braket.js
+  s_a838f9eccd6db6::t_c0cc4186d088ec 1
+static/vendor/mathjax/input/tex/extensions/bussproofs.js
+  s_a838f9eccd6db6::t_4212068ebd646d 1
+static/vendor/mathjax/input/tex/extensions/cancel.js
+  s_a838f9eccd6db6::t_234a79e42b3a42 1
+static/vendor/mathjax/input/tex/extensions/cases.js
+  s_a838f9eccd6db6::t_ee0b578af14f52 1
+static/vendor/mathjax/input/tex/extensions/centernot.js
+  s_a838f9eccd6db6::t_e70e48fef97d6f 1
+static/vendor/mathjax/input/tex/extensions/color.js
+  s_a838f9eccd6db6::t_27c12ff7adb682 1
+static/vendor/mathjax/input/tex/extensions/colortbl.js
+  s_a838f9eccd6db6::t_e62bab94c247c8 1
+static/vendor/mathjax/input/tex/extensions/colorv2.js
+  s_a838f9eccd6db6::t_7fdf32052f1ad1 1
+static/vendor/mathjax/input/tex/extensions/configmacros.js
+  s_a838f9eccd6db6::t_7c441186578d84 1
+static/vendor/mathjax/input/tex/extensions/dsfont.js
+  s_a838f9eccd6db6::t_d936d9990c0b8e 1
+static/vendor/mathjax/input/tex/extensions/empheq.js
+  s_a838f9eccd6db6::t_611e351e86d95f 1
+static/vendor/mathjax/input/tex/extensions/enclose.js
+  s_a838f9eccd6db6::t_d41b4f64f7bdae 1
+static/vendor/mathjax/input/tex/extensions/extpfeil.js
+  s_a838f9eccd6db6::t_5f4c8853623e8b 1
+static/vendor/mathjax/input/tex/extensions/fontsizev3.js
+  s_a838f9eccd6db6::t_2943fdee653872 1
+static/vendor/mathjax/input/tex/extensions/gensymb.js
+  s_a838f9eccd6db6::t_a603906b83c987 1
+static/vendor/mathjax/input/tex/extensions/mathtools.js
+  s_a838f9eccd6db6::t_60380bf37e08f6 1
+static/vendor/mathjax/input/tex/extensions/mhchem.js
+  s_a838f9eccd6db6::t_d4c73c8403ac01 1,6,15,34
+static/vendor/mathjax/input/tex/extensions/newcommand.js
+  s_a838f9eccd6db6::t_040ddb2be335de 1
+static/vendor/mathjax/input/tex/extensions/noerrors.js
+  s_a838f9eccd6db6::t_96cc285c1b48e7 1
+static/vendor/mathjax/input/tex/extensions/noundefined.js
+  s_a838f9eccd6db6::t_e9f711a42f78aa 1
+static/vendor/mathjax/input/tex/extensions/physics.js
+  s_a838f9eccd6db6::t_db8e36e16a21fe 1
+static/vendor/mathjax/input/tex/extensions/require.js
+  s_a838f9eccd6db6::t_2d27542ff4795a 1
+static/vendor/mathjax/input/tex/extensions/setoptions.js
+  s_a838f9eccd6db6::t_9a1f49a32beefc 1
+static/vendor/mathjax/input/tex/extensions/tagformat.js
+  s_a838f9eccd6db6::t_d9579d7c3fe9ab 1
+static/vendor/mathjax/input/tex/extensions/textcomp.js
+  s_a838f9eccd6db6::t_d90d012468e073 1
+static/vendor/mathjax/input/tex/extensions/textmacros.js
+  s_a838f9eccd6db6::t_01e725649c6caf 1
+static/vendor/mathjax/input/tex/extensions/unicode.js
+  s_a838f9eccd6db6::t_37daecde1d8bf3 1
+static/vendor/mathjax/input/tex/extensions/units.js
+  s_a838f9eccd6db6::t_c1eb9b730a4271 1
+static/vendor/mathjax/input/tex/extensions/upgreek.js
+  s_a838f9eccd6db6::t_b69602e323a8b7 1
+static/vendor/mathjax/input/tex/extensions/verb.js
+  s_a838f9eccd6db6::t_59c9ae21a63de9 1
+static/vendor/mathjax/tex-mml-chtml.js
+  s_a838f9eccd6db6::t_86801773996f62 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d62309272e601b06c9925336c22c8a10e241331",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
