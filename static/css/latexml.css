@@ -220,6 +220,15 @@ span.ltx_td, span.ltx_th { white-space: nowrap; }
 .ltx_td .ltx_p, .ltx_th .ltx_p, .ltx_tabular[style*="width"] .ltx_td { white-space: normal; }
 /* Dans toute cellule, pas de césure automatique (« Gem-ini-1.5 » sur trois lignes) : seulement aux espaces et tirets */
 .ltx_td, .ltx_th { hyphens: manual; -webkit-hyphens: manual; }
+/* colonne p{…}, m{…}, b{…} plus étroite que son mot le plus long (2611.08412 table B3, « evidence » en machine à
+   écrire) : TeX laisse le mot dépasser sans le couper ; ici la colonne s'élargit jusqu'à lui. En table, car la largeur
+   d'une table n'est qu'un minimum (WebKit ignore min-width: min-content dans le calcul des colonnes). Pas autour des
+   équations hors texte ni des tableaux imbriqués (la colonne prendrait toute leur largeur), ni dans un dessin ; les
+   adresses se coupent (sinon la colonne prendrait toute leur longueur) */
+:is(.ltx_td, .ltx_th) > .ltx_inline-block:is(.ltx_align_top, .ltx_align_middle, .ltx_align_bottom)[style*='width']:not(svg *, .figure-label *):not(:has(.ltx_equation, .ltx_equationgroup, .ltx_eqn_table, .ltx_tabular, .ltx_transformed_outer, .eq-scroll, img, svg)) {
+  display: inline-table;
+}
+:is(.ltx_td, .ltx_th) :is(.ltx_url, a.ltx_href) { overflow-wrap: anywhere; }
 /* Bloc d'auteurs en boîtes de largeur nulle (\makebox[0pt]) espacées sur une largeur fixe : dans une colonne plus étroite
    que le PDF, noms et affiliations se chevauchent ou sortent à droite. Chaque boîte prend sa taille, la ligne passe à
    la suivante et ne dépasse pas la colonne. */

@@ -180,6 +180,18 @@ export function sizeToText(root, basePt = 10) {
     const width = parseFloat(box.style.width.match(/^([\d.]+)pt$/)?.[1]);
     if (width > 0 && !box.closest("svg")) box.style.width = `${(width / basePt).toFixed(3)}em`;
   }
+  // LaTeXML local : largeur d'une colonne p{…} sur le paragraphe (boîte sans largeur), d'une colonne m{…}, b{…} sur la
+  // cellule. Ramenée sur la boîte de la cellule, comme sur arXiv (une seule règle : latexml.css, colonne p{…})
+  for (const box of root.querySelectorAll(":is(.ltx_td, .ltx_th) > .ltx_inline-block:not([style*='width'])")) {
+    const width = box.querySelector(":scope > .ltx_p")?.style.width;
+    if (!width || box.parentElement.style.width || box.closest("svg")) continue; // m{…}, b{…} : largeur sur la cellule
+    box.style.width = width;
+    for (const paragraph of box.querySelectorAll(":scope > .ltx_p")) if (paragraph.style.width === width) paragraph.style.removeProperty("width");
+  }
+  for (const cell of root.querySelectorAll(":is(.ltx_td, .ltx_th)[style*='width']")) {
+    const width = parseFloat(cell.style.width.match(/^([\d.]+)pt$/)?.[1]);
+    if (width > 0 && !cell.closest("svg")) cell.style.width = `${(width / basePt).toFixed(3)}em`;
+  }
 }
 
 export function prepareFigures(root) {

@@ -1058,10 +1058,13 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   but the transform (inline span) does not apply: natural size, and the table scrolls horizontally (`eq-scroll`, the
   outermost transformed box). `sidewaystable`: the table is the transformed box and the rotation (on a `<div>`)
   applies: cancelled, read upright. Span cells do not wrap (l, c, r columns); `p{…}` paragraphs and tables with a fixed
-  width do; no automatic hyphenation in any cell (a word wider than its column still breaks: `attribution_content` in
-  typewriter would otherwise run over the next cell). Widths in pt of `p{…}` cells, `\parbox` and minipages are turned
-  into em of the body size (`sizeToText`, outside drawings; on the box for arXiv's LaTeXML, on the cell's `.ltx_p` for
-  the local one), so they grow with the text, never wider than the column (2611.08412 tables B3 and C1, 2611.12107
+  width do; no automatic hyphenation in any cell. A `p{…}`/`m{…}`/`b{…}` box narrower than its longest word (2611.08412 table B3,
+  `evidence` in typewriter: TeX lets it overflow unbroken) widens its column to it: shown as `inline-table`, whose width
+  is only a minimum (WebKit ignores `min-width: min-content` for columns); not around display equations, nested
+  tabulars, images (the column would take their whole width) nor in drawings; URLs in cells break anywhere. Widths in pt
+  of `p{…}` cells, `\parbox` and minipages are turned into em of the body size (`sizeToText`, outside drawings; the local
+  LaTeXML puts a `p{…}` width on the `.ltx_p` and an `m{…}`/`b{…}` width on the cell: moved to the cell's box, or
+  converted on the cell, so one rule covers both), so they grow with the text, never wider than the column (2611.08412 tables B3 and C1, 2611.12107
   table 5). Cells on the baseline of their row, as in TeX (a `<td>` is centred by default: next to a top-aligned `p{…}`
   column the other cells floated mid-row), except rows holding a nested tabular (two-line header `\begin{tabular}[c]`:
   centred, 2104.04692 tables 1-2) and `\multirow`. `<th>` (headers guessed by LaTeXML, `ltx_guessed_headers`) not bold:
