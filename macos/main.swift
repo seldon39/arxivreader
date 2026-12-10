@@ -53,7 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             let first = openTab(routes.first ?? "", beside: nil)
             for route in routes.dropFirst() { openTab(route, beside: first.window, front: false) }
         }
-        NSApp.activate(ignoringOtherApps: true)
+        // Essais lancés pendant que l'utilisateur travaille (ARXIVREADER_BACKGROUND=1) : ni icône dans le Dock, ni clavier
+        // pris, fenêtres derrière les siennes ; les captures (ARXIVREADER_WINDOWSHOT) se font quand même
+        if ProcessInfo.processInfo.environment["ARXIVREADER_BACKGROUND"] == "1" {
+            NSApp.windows.forEach { $0.orderBack(nil) }
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
         port = freePort(preferred: isBeta ? 8730 : 8720)
         startServer()
     }
@@ -1356,5 +1362,5 @@ final class Tab: NSObject, NSWindowDelegate, NSToolbarDelegate, WKNavigationDele
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(ProcessInfo.processInfo.environment["ARXIVREADER_BACKGROUND"] == "1" ? .accessory : .regular)
 app.run()

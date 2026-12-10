@@ -123,7 +123,10 @@ text coming from arXiv, Semantic Scholar, Zotero or an AI goes through text or `
   above), `ARXIVREADER_START=#/paper/…,#/feed` (pages opened, the
   next one in a tab), `ARXIVREADER_SNAPSHOT=fichier.png` (image of the page), `ARXIVREADER_WINDOWSHOT=fichier.png`
   (whole window and report in `fichier.png.txt`), `ARXIVREADER_EVAL` (JavaScript run on load),
-  `ARXIVREADER_SNAPSHOT_DELAY`. Do not take over the user's screen.
+  `ARXIVREADER_SNAPSHOT_DELAY`, `ARXIVREADER_BACKGROUND=1` (no Dock icon, keyboard focus left alone, windows behind the
+  user's: `applicationDidFinishLaunching` and the activation policy in `macos/main.swift`). Do not take over the user's
+  screen: always set `ARXIVREADER_BACKGROUND=1`. Not for `ARXIVREADER_FULLSCREEN` or `ARXIVREADER_MENU` runs, which need
+  the application in front.
   `ARXIVREADER_MENU=view.tab.3,go.feed` chooses menu items one by one (one per second, from 3 s on), each given by its
   command name or its exact title; the report of `ARXIVREADER_WINDOWSHOT` (`fichier.png.txt`) has an `items=` dump
   of every menu item (menu > title [shortcut], with `off` when greyed out and `hidden`), to check labels and states.

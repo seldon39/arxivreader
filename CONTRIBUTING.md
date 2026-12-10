@@ -104,7 +104,7 @@ The Mac app is built with `macos/build.sh` (into `~/Library/Caches/arXivReader-b
 folders, which break code signing). It can run on a library copy without being installed:
 `ARXIVREADER_NO_ALERTS=1 ARXIVREADER_LIBRARY=… ARXIVREADER_START=#/paper/<id> ~/Library/Caches/arXivReader-build/arXivReader.app/Contents/MacOS/arXivReader`;
 `ARXIVREADER_WINDOWSHOT=file.png` saves a screenshot of the window and `ARXIVREADER_EVAL` runs JavaScript once
-the page is loaded.
+the page is loaded; `ARXIVREADER_BACKGROUND=1` keeps the run behind your windows.
 
 ## Tests
 
