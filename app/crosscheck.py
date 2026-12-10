@@ -79,16 +79,16 @@ def _doi(item):
     return str(item["doi"]).lower().removeprefix("https://doi.org/") if isinstance(item, dict) and item.get("doi") else None
 
 
-def links(dois, citing=False, limit=1000):
+def links(dois, citing=False, limit=1000, sleep=None):
     """Liens d'une œuvre selon OpenAlex, en DOI (minuscules) : {"refs": ses références, "cites": les œuvres qui la
     citent (seulement avec `citing`)}, au plus `limit` de chaque, dans l'ordre d'OpenAlex. L'œuvre est la première
     des `dois` qu'il connaît avec des références (sinon la première qu'il connaît). Repli du graphe des articles liés
     quand Semantic Scholar n'a pas les références d'un article tout récent, ou ne connaît pas l'article. Une requête
     pour l'œuvre, une par lot de 50 références, une par page de 200 citations ; celles sans DOI (livres anciens…)
-    sont laissées. Panne : httpx/OSError/ValueError."""
+    sont laissées. Panne : httpx/OSError/ValueError. `sleep` : attente entre deux essais (annulable)."""
     with _client() as client:
         def get(params):
-            response = with_retry(lambda: client.get(OPENALEX, params=params), retry_on=(429, 503, 504))
+            response = with_retry(lambda: client.get(OPENALEX, params=params), retry_on=(429, 503, 504), sleep=sleep)
             response.raise_for_status()
             return response.json()
         work, listed = None, []

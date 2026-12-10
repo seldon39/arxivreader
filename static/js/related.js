@@ -8,7 +8,7 @@ import { assistantName, currentModel, modelLabel } from "./aiproviders.js";
 import { getLanguage, t, tn } from "./i18n.js";
 import { settings } from "./settings.js";
 import { fileInFolder } from "./selection.js";
-import { copyText, draggablePaper, droppedPapers, h, icons, mayBePaper, navigation, openRoute, plainTitle, tidyTitle, toast, toastError, withMath } from "./util.js";
+import { copyText, draggablePaper, droppedPapers, h, icons, mayBePaper, nativeBridge, navigation, openRoute, plainTitle, tidyTitle, toast, toastError, withMath } from "./util.js";
 import { typesetTex } from "./math.js";
 
 // dernier graphe et choix, gardés le temps de la session (retour depuis le lecteur : tout est là)
@@ -503,7 +503,8 @@ export async function renderRelated(root, arxivFromRoute = null) {
       try {
         const paper = await api.importPaper(n.arxivId, false, { title: n.title, authors: n.authors || [] });
         n.readId = paper.id;
-        openRoute(`#/paper/${encodeURIComponent(paper.id)}`, true, true);
+        // navigateur : pas de fenêtre ouverte après un await (bloquée), l'article s'ouvre dans cet onglet
+        openRoute(`#/paper/${encodeURIComponent(paper.id)}`, Boolean(nativeBridge), true);
       } catch (error) { toastError(error); } finally { read.disabled = false; }
     });
     const add = h("button", { class: "button small-button", type: "button", disabled: Boolean(n.libraryId) },

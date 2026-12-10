@@ -741,7 +741,7 @@ but has not been tried with a real account.
 - Outgoing connections: arXiv (papers, new papers, new versions), OpenAlex (abstracts and records of papers by DOI, for "Copy for an AI"; references of a recent paper, and papers citing one Semantic Scholar does not know, for related papers), doi.org (whether a DOI exists, same feature), Semantic Scholar (recommendations, related
   papers, arXiv version of a reference on "Look up on arXiv"), zbMATH (citation matcher, when the zbMATH link of a
   reference is hovered or focused), GitHub (once a day, number of the latest version; can be turned off), the chosen
-  AI assistant, Zotero if a key is given; `./arxivreader check` also calls each of them, except zbMATH. DOI,
+  AI assistant, Zotero if a key is given; `./arxivreader check` also calls each of them, except zbMATH and doi.org. DOI,
   MathSciNet and zbMATH links open in the browser, only when clicked.
 - **Daily copy** of the database in `backups/` (7 kept, without the vector cache) and integrity check at launch: a
   truly damaged database is set aside and the latest sound copy put back, a database that is merely busy is never moved,
@@ -749,9 +749,9 @@ but has not been tried with a real account.
 
 ## Maintenance
 
-The application depends on services it does not control (arXiv and its LaTeXML pages, Semantic Scholar, zbMATH,
-Zotero, the AI assistants, GitHub) and on WebKit, which changes with macOS. The tests (`tests/`) simulate these
-services; `./arxivreader check` really calls them (except zbMATH), one minimal request each, and checks the shape
+The application depends on services it does not control (arXiv and its LaTeXML pages, Semantic Scholar, OpenAlex,
+doi.org, zbMATH, Zotero, the AI assistants, GitHub) and on WebKit, which changes with macOS. The tests (`tests/`) simulate these
+services; `./arxivreader check` really calls them (except zbMATH and doi.org), one minimal request each, and checks the shape
 of the answers (✓ fine, ✗ changed or down, – not checked: no key, quota reached). It also reports a change of macOS
 or WebKit since the previous time, with the points to review by hand. All AI assistants are checked, chosen or not:
 version of the Claude and Codex CLIs, sign-in, models offered by the Gemini API; a new Codex version or a Gemini model

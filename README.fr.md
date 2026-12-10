@@ -781,7 +781,7 @@ mais n'a pas été essayée avec un vrai compte.
   papiers liés, version arXiv d'une référence pour « Chercher sur arXiv »), zbMATH (recherche de citations, quand le
   lien zbMATH d'une référence est survolé ou atteint au clavier), GitHub (une fois par jour, numéro de la dernière
   version ; désactivable), l'assistant IA choisi, Zotero si une clé est donnée ; `./arxivreader check` appelle aussi
-  chacun d'eux, sauf zbMATH. Les liens DOI, MathSciNet et zbMATH s'ouvrent dans le navigateur, seulement au clic.
+  chacun d'eux, sauf zbMATH et doi.org. Les liens DOI, MathSciNet et zbMATH s'ouvrent dans le navigateur, seulement au clic.
 - **Copie quotidienne** de la base dans `backups/` (7 gardées, sans le cache des vecteurs) et contrôle d'intégrité au
   démarrage : une base réellement abîmée est mise de côté et la dernière copie saine remise, une base seulement occupée
   n'est jamais déplacée, et une base écrite par une version plus récente est refusée avec un message clair. Les réglages
@@ -789,9 +789,9 @@ mais n'a pas été essayée avec un vrai compte.
 
 ## Maintenance
 
-L'application dépend de services qu'elle ne contrôle pas (arXiv et ses pages LaTeXML, Semantic Scholar, zbMATH,
-Zotero, les assistants IA, GitHub) et de WebKit, qui change avec macOS. Les tests (`tests/`) simulent ces services ;
-`./arxivreader check` les appelle vraiment (sauf zbMATH), une requête minimale chacun, et vérifie la forme des
+L'application dépend de services qu'elle ne contrôle pas (arXiv et ses pages LaTeXML, Semantic Scholar, OpenAlex,
+doi.org, zbMATH, Zotero, les assistants IA, GitHub) et de WebKit, qui change avec macOS. Les tests (`tests/`) simulent ces services ;
+`./arxivreader check` les appelle vraiment (sauf zbMATH et doi.org), une requête minimale chacun, et vérifie la forme des
 réponses (✓ bon, ✗ changé ou en panne, – non vérifié : pas de clé, quota atteint). Elle signale aussi un changement de macOS ou de
 WebKit depuis la fois précédente, avec les points à revoir à la main. Les assistants IA sont tous vérifiés, choisis
 ou non : version du CLI de Claude et de Codex, connexion, modèles proposés par l'API Gemini ; une nouvelle version de

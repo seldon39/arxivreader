@@ -1254,8 +1254,8 @@ def open_paper_version(paper_id: str, version: int):
         return library.open_version(paper, version)
     except ValueError as error:
         raise HTTPException(400, str(error))
-    except ArxivError as error:  # refus d'arXiv : son propre code ; sinon arXiv injoignable
-        return _failed(error) if isinstance(error, ArxivRateLimited) else JSONResponse({"code": "offline", "error": str(error)}, status_code=502)
+    except ArxivError as error:  # dernière version inconnue (arXiv injoignable, ou l'API et l'OAI-PMH refusent)
+        return JSONResponse({"code": "offline", "error": str(error)}, status_code=502)
 
 
 @app.get("/api/papers/{paper_id}/importing")

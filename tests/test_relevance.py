@@ -105,6 +105,40 @@ class FollowedAuthors(unittest.TestCase):
             papers = profile.followed_author_papers(["math.DG"])
         self.assertEqual([p["arxiv_id"] for p in papers], ["2610.00001"])
 
+    def test_arxiv_refusal_keeps_the_authors_already_read(self):
+        """L'API refuse au deuxième auteur : arrêt, mais les articles du premier restent."""
+        import time
+        from unittest import mock
+        from app import profile
+        today = time.strftime("%Y-%m-%d")
+        atom = ('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2610.00001v1</id>'
+                f'<published>{today}T00:00:00Z</published><title>T</title><summary>S</summary>'
+                '<author><name>George Marinescu</name></author><category term="math.DG"/></entry></feed>')
+        answers = iter([mock.Mock(status_code=200, text=atom), profile.ArxivRateLimited()])
+
+        def api_get(client, params):
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        items = [{"kind": "author", "label": "George Marinescu"}, {"kind": "author", "label": "Xiaonan Ma"},
+                 {"kind": "author", "label": "Lei Wang"}]
+        with mock.patch.object(profile, "list_items", return_value=items), mock.patch.object(profile, "api_get", side_effect=api_get) as asked, \
+             mock.patch.object(profile.time, "sleep"):
+            papers = profile.followed_author_papers(["math.DG"])
+        self.assertEqual([p["arxiv_id"] for p in papers], ["2610.00001"])
+        self.assertEqual(asked.call_count, 2)  # pas de requête pour le troisième
+
+    def test_resolve_says_when_arxiv_refuses(self):
+        """Saisie d'un identifiant arXiv quand arXiv refuse : l'erreur passe, pas de recherche par titre à la place."""
+        from unittest import mock
+        from app import profile
+        with mock.patch.object(profile, "fetch_metadata", side_effect=profile.ArxivRateLimited()), \
+             mock.patch.object(profile, "_get_s2") as s2:
+            with self.assertRaises(profile.ArxivRateLimited):
+                profile.resolve("paper", "2401.12345")
+        s2.assert_not_called()
+
 
 class FollowedAuthorReason(unittest.TestCase):
     """Raison « auteur suivi » du feed : la même personne, pas un homonyme de même initiale."""

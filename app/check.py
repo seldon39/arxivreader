@@ -23,7 +23,7 @@ from pathlib import Path
 
 import httpx
 
-from . import alerts, db, feed, keystore, onboarding, providers, search, updates
+from . import alerts, crosscheck, db, feed, keystore, onboarding, providers, search, updates
 from .arxiv import fetch_metadata, with_retry
 from .config import LIBRARY, USER_AGENT
 from .version import VERSION
@@ -83,7 +83,7 @@ def _client(headers=None):
 
 
 def arxiv_export():
-    meta = fetch_metadata(REFERENCE)
+    meta = fetch_metadata(REFERENCE, fallback=False)  # l'API elle-même, pas la notice de l'OAI-PMH qui la remplace
     expect("Toeplitz" in meta.title and meta.authors and meta.published, "fiche incomplète")
     return meta.title
 
@@ -274,6 +274,19 @@ def local_assistant():
     return f"{info.get('model') or 'modèle par défaut'}, assistant choisi"
 
 
+def openalex():
+    """Références d'un article selon OpenAlex (repli du graphe des articles liés) : l'œuvre, ses referenced_works,
+    leurs DOI."""
+    try:
+        found = crosscheck.links([f"10.48550/arxiv.{REFERENCE}"])
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code in (402, 429):
+            raise Skip("OpenAlex refuse les requêtes (budget du jour épuisé ?) : non vérifié") from error
+        raise
+    expect(found["refs"], "aucune référence (referenced_works ou DOI absents)")
+    return f"{len(found['refs'])} références de {REFERENCE}"
+
+
 def github_updates():
     latest = updates.fetch()
     if latest is None:
@@ -284,7 +297,7 @@ def github_updates():
 
 CHECKS = [("arXiv : fiches (API)", arxiv_export), ("arXiv : pages HTML (LaTeXML)", arxiv_html), ("arXiv : annonces (RSS)", arxiv_rss),
           ("arXiv : jours passés (OAI-PMH)", arxiv_oai), ("arXiv : flux d'auteur", arxiv_author), ("Semantic Scholar", semantic_scholar),
-          ("Zotero", zotero_api),
+          ("OpenAlex", openalex), ("Zotero", zotero_api),
           (CLAUDE, claude_assistant), (CODEX, codex_assistant), (GEMINI, gemini_assistant), (LOCAL_MODEL, local_assistant),
           ("Mises à jour (GitHub)", github_updates)]
 

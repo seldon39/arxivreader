@@ -157,7 +157,7 @@ class Related(unittest.TestCase):
                 return mock.Mock(status_code=200, json=lambda: [known.get(i) for i in body["ids"]], raise_for_status=lambda: None)
             return saved(send)
         self.fake = fake
-        answer = (lambda dois, citing=False, cited_by=citing: {"refs": list(found), "cites": list(cited_by) if citing else []})
+        answer = (lambda dois, citing=False, sleep=None, cited_by=citing: {"refs": list(found), "cites": list(cited_by) if citing else []})
         with mock.patch("app.crosscheck.links", side_effect=error or answer) as asked:
             data = self.run_build()
         return data, asked
@@ -166,6 +166,7 @@ class Related(unittest.TestCase):
         data, asked = self.openalex_build()
         self.assertEqual(asked.call_args.args[0][0], "10.48550/arxiv.0806.2370")  # DOI d'arXiv de l'article
         self.assertFalse(asked.call_args.kwargs.get("citing"))  # connu : citations de Semantic Scholar
+        self.assertIs(asked.call_args.kwargs.get("sleep"), related._wait)  # attente annulable
         self.assertEqual(self.batches[0], ["ARXIV:hep-th/9309134", "DOI:10.1/r2"])
         self.assertEqual(data["origin"]["refsFrom"], "openalex")
         self.assertNotIn("s2Unknown", data["origin"])

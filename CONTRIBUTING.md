@@ -52,7 +52,8 @@ These are not negotiable; a change that weakens one of them will not be merged.
   authors, years and citation counts under short keys (`p01`…), and its answer is used only as JSON (keys looked up in the
   graph, names shown as text), so a title written to steer it can at worst give odd themes.
 - **No telemetry, no accounts.** The only network calls are the services listed in `MAINTENANCE.md` §6 (arXiv,
-  Semantic Scholar, zbMATH's citation matcher, Zotero, GitHub releases, the AI provider the user chose). Links to
+  Semantic Scholar, OpenAlex, doi.org's DOI handles, zbMATH's citation matcher, Zotero, GitHub releases, the AI provider the
+  user chose). Links to
   outside sites (DOI, MathSciNet, zbMATH) open in the browser, only when clicked; the server asks zbMATH about a
   reference only when the reader points at its zbMATH link.
 - **The arXiv API** (`export.arxiv.org`) is called only through `arxiv.api_get` (immediate stop when arXiv refuses

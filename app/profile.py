@@ -15,7 +15,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from . import db, s2
-from .arxiv import ATOM, ArxivError, ArxivRateLimited, api_get, fetch_metadata, parse_arxiv_id, with_retry
+from .arxiv import ATOM, ArxivError, ArxivRateLimited, ArxivUnavailable, api_get, fetch_metadata, parse_arxiv_id, with_retry
 from .config import USER_AGENT
 from .library import paper_dir
 from .relevance import STOPWORDS, _ascii, author_key, followed_author, follows, same_person
@@ -156,6 +156,8 @@ def resolve(kind, query, api_key=None):
         meta = fetch_metadata(arxiv_id)
         return [{"label": meta.title, "ref": arxiv_id, "authors": meta.authors, "year": meta.published[:4],
                  "text": meta.abstract, "detail": f"arXiv:{arxiv_id}"}]
+    except ArxivUnavailable:
+        raise  # arXiv refuse ou ne répond pas : la page le dit, pas de recherche par titre à la place
     except ArxivError:
         pass
     fields = "title,year,authors,abstract,externalIds,publicationTypes"
@@ -348,9 +350,12 @@ def followed_author_papers(categories, per_author=30, days=60, stop=None):
                 continue
             if index:
                 time.sleep(3.1)
-            response = api_get(client, {  # refus d'arXiv : l'étape s'arrête (redemandée au prochain passage)
-                "search_query": f"au:{surname}", "sortBy": "submittedDate", "sortOrder": "descending",
-                "max_results": per_author})
+            try:
+                response = api_get(client, {
+                    "search_query": f"au:{surname}", "sortBy": "submittedDate", "sortOrder": "descending",
+                    "max_results": per_author})
+            except ArxivRateLimited:  # refus d'arXiv : on s'arrête là, les auteurs déjà lus sont gardés
+                break
             if response.status_code != 200:
                 continue
             initials = _initials_only(author) or len(author.split()) < 2  # connu par l'initiale seulement : catégories du feed exigées en plus

@@ -416,7 +416,7 @@ class NoLongRequests(unittest.TestCase):
           <version version="v2"><date>Sun, 26 Sep 2010 17:36:45 GMT</date></version>
           <version version="v3"><date>Tue, 13 Mar 2012 18:35:11 GMT</date></version>
           <title>Berezin-Toeplitz quantization on Kaehler
-            manifolds</title><authors>Xiaonan Ma, George Marinescu</authors>
+            manifolds</title><authors>Xiaonan Ma (Univ. Paris, France), George Marinescu ((1) Univ. Cologne)</authors>
           <categories>math.DG math-ph math.CV</categories><comments>45 pages</comments>
           <journal-ref>J. Reine Angew. Math. 662 (2012), 1-56</journal-ref><doi>10.1515/CRELLE.2011.133</doi>
           <abstract>We study Donaldson&#39;s Q-operator.</abstract></arXivRaw></metadata></record></GetRecord></OAI-PMH>"""
@@ -437,6 +437,8 @@ class NoLongRequests(unittest.TestCase):
             self.assertEqual(meta.abstract, "We study Donaldson's Q-operator.")
             older = arxiv.fetch_metadata("1009.4405v2")  # version plus ancienne : son numéro et sa date
             self.assertEqual((older.version, older.updated), (2, "2010-09-26T17:36:45Z"))
+            with self.assertRaises(arxiv.ArxivRateLimited):  # ./arxivreader check : l'API elle-même
+                arxiv.fetch_metadata("1009.4405", fallback=False)
             with self.assertRaises(arxiv.ArxivError):
                 arxiv.fetch_metadata("1009.4405v9")
             with self.assertRaises(arxiv.ArxivError):

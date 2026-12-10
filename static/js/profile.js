@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { t, tn } from "./i18n.js";
 import { typesetTex } from "./math.js";
 import { saveSettings, settings } from "./settings.js";
-import { h, icons, toast, toastError, withMath } from "./util.js";
+import { errorNotice, h, icons, toast, toastError, withMath } from "./util.js";
 import { openOnboarding } from "./onboarding.js";
 
 const SECTIONS = [
@@ -200,7 +200,7 @@ function searchForm(section, update) {
       }) : [h("p", { class: "hint" }, t("profile.noResult"))]));
       typesetTex([results]);
     } catch (error) {
-      results.replaceChildren(h("p", { class: "notice" }, error.message.includes("429") ? t("feed.error.rateLimited") : t("error.generic", { message: error.message })));
+      results.replaceChildren(h("p", { class: "notice" }, error.message.includes("429") ? t("feed.error.rateLimited") : errorNotice(error)));
     } finally {
       search.disabled = false;
     }

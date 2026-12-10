@@ -8,7 +8,7 @@ import { updatePaper } from "./library.js";
 import { renderProfile } from "./profile.js";
 import { saveSettings, settings } from "./settings.js";
 import { dragEnded, dragGroup, selectButton, useSelectionBar } from "./selection.js";
-import { debounce, draggablePaper, h, hoursSince, icons, journalChip, openRoute, tidyTitle, timeAgo, toast, toastError, toggleIcon, wantsNewTab, withMath } from "./util.js";
+import { debounce, draggablePaper, errorNotice, h, hoursSince, icons, journalChip, openRoute, tidyTitle, timeAgo, toast, toastError, toggleIcon, wantsNewTab, withMath } from "./util.js";
 
 const TABS = [["arxiv", "#/feed"], ["recommended", "#/feed/recommended"], ["profile", "#/feed/profile"], ["import", "#/feed/import"]];
 const COMPACT_BELOW = 0.12;
@@ -804,7 +804,7 @@ function renderImport(body) {
     try {
       showResults(results, await api.lookup(text.value));
     } catch (error) {
-      results.replaceChildren(h("p", { class: "notice" }, t("error.generic", { message: error.message })));
+      results.replaceChildren(h("p", { class: "notice" }, errorNotice(error)));
     } finally {
       analyze.disabled = false;
     }
@@ -843,7 +843,7 @@ function showResults(results, { papers, missing }) {
         box.disabled = true;
         box.closest(".import-row").classList.add("done");
       } catch (error) {
-        failures.push(`${paper.arxiv_id} (${error.message})`);
+        failures.push(`${paper.arxiv_id} (${error.code === "arxiv-rate-limited" ? t("error.arxivRateLimited") : error.message})`);
       }
     }
     progress.replaceChildren(failures.length ? t("import.failures", { list: failures.join(", ") }) : tn("import.done", chosen.length));

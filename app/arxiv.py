@@ -178,12 +178,15 @@ def _paced(send):
             _api_last = time.monotonic()
 
 
-def fetch_metadata(arxiv_id):
+def fetch_metadata(arxiv_id, fallback=True):
     # arXiv demande au plus une requête toutes les 3 s : nouvelle tentative si elle répond 503 (ou 429 avec délai)
+    # `fallback` : sans lui, un refus de l'API passe (./arxivreader check vérifie l'API elle-même)
     with _client() as client:
         try:
             response = _paced(lambda: api_get(client, {"id_list": arxiv_id}))
         except ArxivRateLimited:
+            if not fallback:
+                raise
             return oai_metadata(arxiv_id)  # l'API refuse : la notice de l'OAI-PMH, qui a sa propre limite
     # identifiant mal formé (math/9999999) : l'API répond 400 avec une entrée « Error » (<id>…/api/errors#…</id>) ;
     # identifiant bien formé mais inexistant (2613.00001) : 200 sans entrée

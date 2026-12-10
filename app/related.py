@@ -406,7 +406,7 @@ def _openalex_links(client, arxiv_id, origin, api_key, citing=False):
     step = "openalexAll" if citing else "openalex"  # la page le dit dans la phrase de construction
     _step(step)
     try:
-        found = crosscheck.links([f"10.48550/arxiv.{arxiv_id.lower()}", origin.get("doi")], citing=citing)
+        found = crosscheck.links([f"10.48550/arxiv.{arxiv_id.lower()}", origin.get("doi")], citing=citing, sleep=_wait)
     except httpx.HTTPStatusError as error:
         # 429 : trop de requêtes, ou budget gratuit du jour épuisé (402 possible pour ce dernier)
         return [], [], "openalex-rate-limited" if error.response.status_code in (402, 429) else "openalex-unavailable"

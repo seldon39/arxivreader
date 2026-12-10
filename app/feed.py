@@ -292,7 +292,15 @@ def _oai_set(category):
 
 
 def _split_raw_authors(text):
-    parts = re.split(r",\s*(?:and\s+)?|\s+and\s+", " ".join((text or "").split()))
+    """Auteurs d'une notice arXivRaw (« A. Un (Univ. X, France), B. Deux ((1) …) ») : affiliations entre
+    parenthèses retirées (imbriquées comprises), puis coupure aux virgules et aux « and »."""
+    text = " ".join((text or "").split())
+    while True:
+        bare = re.sub(r"\s*\([^()]*\)", "", text)
+        if bare == text:
+            break
+        text = bare
+    parts = re.split(r",\s*(?:and\s+)?|\s+and\s+", text)
     return [tex_text(p) for p in parts if p.strip()]
 
 
