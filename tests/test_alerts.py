@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from app import alerts, db, profile
+from app import alerts, citations, db, profile
 
 
 def paper(key, author="Xiaonan Ma"):
@@ -69,6 +69,25 @@ class Alerts(unittest.TestCase):
             profile.remove_item(item["id"])
         self.run_check([])
         self.assertEqual(alerts.recent_followed(), [])
+
+    def test_paper_first_seen_elsewhere_gets_its_categories(self):
+        """Auteur suivi « math.DG seulement » : article d'abord enregistré par les citations ou les recommandations (sans
+        catégories ni résumé), puis trouvé par la recherche de l'auteur : il reste dans la section."""
+        import time
+        for item in profile.list_items():
+            profile.remove_item(item["id"])
+        profile.add_item("author", "Xiaonan Ma", only=["math.DG"])
+        with db.connect() as connection:
+            citations._store(connection, {"paperId": "p", "title": "Paper", "authors": [{"name": "X. Ma"}], "abstract": None,
+                                          "externalIds": {"ArXiv": "2601.00012"}, "year": 2026}, "My paper")
+        found = paper("2601.00012")
+        found.update(abstract="From arXiv", announced=time.strftime("%Y-%m-%d"))
+        self.run_check([found])
+        with db.connect() as connection:
+            row = connection.execute("SELECT * FROM feed_items WHERE key = '2601.00012'").fetchone()
+        self.assertEqual((row["followed"], row["categories"], row["primary_category"], row["abstract"], row["announced"]),
+                         (1, '["math.DG"]', "math.DG", "From arXiv", found["announced"]))
+        self.assertEqual(json.loads(row["authors"]), found["authors"])
 
     def test_removing_an_author_empties_the_section_at_once(self):
         from fastapi.testclient import TestClient

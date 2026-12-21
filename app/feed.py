@@ -145,6 +145,15 @@ def parse_rss(xml_text):
 
 FOLLOWED_DAYS = 45  # articles récents des auteurs suivis : section du feed, alertes
 
+# Auteur suivi trouvé sur un article déjà en base. Enregistré par les recommandations ou les citations (sans catégories) :
+# catégories, date et auteurs d'arXiv, faute de quoi la règle de l'auteur suivi (catégories gardées) l'écarterait
+_BARE = "feed_items.in_arxiv = 0 AND COALESCE(feed_items.categories, '[]') = '[]'"
+FOLLOWED_UPDATE = "followed = 1, " + ", ".join(
+    f"{column} = CASE WHEN {_BARE} THEN excluded.{column} ELSE feed_items.{column} END"
+    for column in ("categories", "primary_category", "announced", "authors")) + (
+    ", abstract = CASE WHEN feed_items.in_arxiv = 0 THEN COALESCE(NULLIF(feed_items.abstract, ''), excluded.abstract) "
+    "ELSE feed_items.abstract END")
+
 
 def _store(connection, item, followed=False, keep_announce=False):
     """`keep_announce` : jour et type d'annonce approchés (API de recherche) ; ceux déjà connus par le RSS
@@ -157,7 +166,7 @@ def _store(connection, item, followed=False, keep_announce=False):
                primary_category, announce_type, announced, in_arxiv, followed, link, fetched_at, journal_ref, doi)
            VALUES (:key, :arxiv_id, :version, :title, :authors, :abstract, :categories,
                :primary_category, :announce_type, :announced, :in_arxiv, :followed, :link, :fetched_at, :journal_ref, :doi)
-           ON CONFLICT(key) DO UPDATE SET {"followed = 1" if followed else
+           ON CONFLICT(key) DO UPDATE SET {FOLLOWED_UPDATE if followed else
                "version = excluded.version, title = excluded.title, authors = excluded.authors, "
                "abstract = excluded.abstract, categories = excluded.categories, "
                "primary_category = excluded.primary_category, " + announce +
