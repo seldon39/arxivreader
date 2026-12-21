@@ -864,6 +864,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   read is not the one compiled here (chosen PDF, PDF found next to the file); the one of a previous compilation is never reused;
   log without wrapped lines (`max_print_line`); the highlighted passages of the PDF that have
   moved are found again by their text on the page side (`PdfNotes.inPlace`/`findMoved`, ±3 pages) and their position saved.
+  TeX and LaTeXML programs run in their own process group (`texfile._run`): the server kills those still running when it
+  shuts down (`texfile.stop_all` in the lifespan; a closed Terminal window, `SIGHUP`, is made a normal shutdown) and the
+  interrupted job records no failure (`texfile.Stopped` is neither `TexError` nor `OSError`).
 - Notes that lost their place after a recompilation of a TeX file (`texfile.py`, section « Notes après une modification du
   texte »): `_build` calls `track_lost_notes` when `source.tex` changed. `_lost` counts the statement notes (non-empty)
   whose identifier (`tex-txt-…`) is gone and the PDF text highlights (`target.pdf` without `rect`) whose letters (NFKD,

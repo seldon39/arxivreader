@@ -81,6 +81,11 @@ async def lifespan(_app):
     providers.forget_gemini_cli()
     ai.stop_running()
     library.clean_cache()
+    texfile.resume()
+    # fenêtre du Terminal fermée (./arxivreader) : même arrêt que Ctrl+C, sinon TeX et LaTeXML continueraient
+    if hasattr(signal, "SIGHUP") and threading.current_thread() is threading.main_thread() \
+            and signal.getsignal(signal.SIGHUP) == signal.SIG_DFL:  # ignoré (nohup) : laissé ignoré
+        signal.signal(signal.SIGHUP, lambda *_: os.kill(os.getpid(), signal.SIGTERM))
     # copie du jour, hors de la boucle d'événements (ARXIVREADER_NO_SNAPSHOT=1 pour la couper ; la version d'essai,
     # lancée avec ARXIVREADER_NO_ALERTS, garde la sienne : sa bibliothèque est à part)
     # puis l'élagage du feed, dans le même fil et après la copie : les deux sur la base en même temps se disputeraient
@@ -96,6 +101,7 @@ async def lifespan(_app):
     if os.environ.get("ARXIVREADER_WATCH_PARENT"):
         threading.Thread(target=_watch_parent, args=(os.getppid(),), daemon=True).start()
     yield
+    texfile.stop_all()  # TeX et LaTeXML en cours (dans leur propre groupe : ils survivraient au serveur)
     await bookjob.stop_all()  # livre : relectures, résumés des chapitres en cours arrêtés (chapitres finis gardés)
     if syncing:
         zotero.stop.set()  # la synchronisation en cours s'arrête à l'étape suivante

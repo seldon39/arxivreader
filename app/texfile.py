@@ -13,6 +13,7 @@ Les énoncés qui portent un \\label gardent le même identifiant d'une compilat
 suivent quand le texte change.
 """
 
+import contextlib
 import glob
 import hashlib
 import json
@@ -93,20 +94,58 @@ def _env(tool, bib_dirs=()):
     return env
 
 
+# Programmes en cours : arrêtés à la fermeture du serveur (main.lifespan), sans quoi latexmlc, dans son propre groupe
+# et sans le fil qui tenait sa limite de temps, continuerait seul
+_running = set()
+_running_guard = threading.Lock()
+_stopping = threading.Event()
+
+
+class Stopped(RuntimeError):
+    """Serveur en cours d'arrêt : ni TexError ni OSError, pour qu'aucun échec ne soit enregistré."""
+
+
+def _kill(process):
+    """Le programme et ceux qu'il a lancés."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        with contextlib.suppress(OSError):  # déjà terminé
+            os.killpg(process.pid, signal.SIGKILL)
+
+
+def stop_all():
+    """Programmes en cours arrêtés ; plus aucun n'est lancé (étape suivante d'une tâche) jusqu'à `resume`."""
+    _stopping.set()
+    with _running_guard:
+        for process in _running:
+            _kill(process)
+
+
+def resume():
+    _stopping.clear()
+
+
 def _run(command, cwd, env, timeout):
     """Programme lancé sans fenêtre, arrêté (avec ceux qu'il a lancés) au-delà de `timeout` ; (code, sortie)."""
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {"start_new_session": True}
-    process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, **options)
+    with _running_guard:
+        if _stopping.is_set():
+            raise Stopped("server is stopping")
+        process = subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, **options)
+        _running.add(process)
     try:
         output, _ = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        if sys.platform == "win32":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, **options)
-        else:
-            os.killpg(process.pid, signal.SIGKILL)
+        _kill(process)
         process.communicate()
         raise TexError("timeout")
+    finally:
+        with _running_guard:
+            _running.discard(process)
+    if _stopping.is_set():
+        raise Stopped("server is stopping")
     return process.returncode, output.decode("utf-8", errors="replace")
 
 
