@@ -1,0 +1,23 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_268bf8c8a42b71 454-457
+app/texstructure.py
+  s_a838f9eccd6db6::t_f370d4d0924b5d 228-231,329-330,1302-1314,1316-1327,1387-1407,1428-1431,1503,1528,1549-1550,1670
+tests/test_texstructure.py
+  s_a838f9eccd6db6::t_95c65d45520299 163-172,174-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a81ae9e6a527bb2b61fbf9dfcc73a5f309c736ff",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "unknown"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
