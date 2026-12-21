@@ -292,6 +292,46 @@ def normalize_proofs(body, envs, shifts=None):
     return _edit(body, edits, shifts)
 
 
+# ---------- Raccourcis de l'auteur ----------
+
+_ANY_DEFINITION = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|(?:New|Renew|Provide|Declare)DocumentCommand"
+                             r"|[gex]?def|let)(?![A-Za-z])\*?\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*")
+_OPENS = re.compile(r"\s*\\(begin|end)\s*\{\s*([^{}\s]+)\s*\}\s*(\[[^\[\]]*\])?\s*")
+
+
+_NAMING = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|[gex]?def|let)\*?\s*\{?\s*$")  # nom défini
+
+
+def shorthands(text, envs):
+    """{nom: texte} des macros sans argument dont le corps est exactement le \\begin (avec son […]) ou le \\end d'un
+    énoncé, d'une preuve ou d'une formule (\\newcommand{\\bthm}{\\begin{thm}}), ou \\nonumber ; une macro définie aussi
+    autrement est laissée."""
+    found = {}
+    for match in _ANY_DEFINITION.finditer(text):
+        body = _group(text, match.end(), "{") if text[match.end():match.end() + 1] == "{" else None
+        value = None
+        if body and body[0].strip() in (r"\nonumber", r"\notag"):
+            value = body[0].strip()
+        elif body and (opened := _OPENS.fullmatch(body[0])):
+            kind, env, optional = opened.groups()
+            base = env.rstrip("*")
+            if (env in envs or base in PROOF_ENVS or base in EQUATION_ENVS) and not (kind == "end" and optional):
+                value = f"\\{kind}{{{env}}}{optional or ''}"
+        found.setdefault(match.group(1), set()).add(value)
+    return {name: next(iter(values)) for name, values in found.items() if len(values) == 1 and None not in values}
+
+
+def expand_shorthands(body, names, shifts=None):
+    """`body` où les emplois des raccourcis `names` (shorthands) sont développés, leurs définitions gardées."""
+    if not names:
+        return body
+    edits = []
+    for match in re.finditer(r"\\\\|\\(" + "|".join(names) + r")(?![A-Za-z@])", body):
+        if match.group(1) and not _NAMING.search(body, max(0, match.start() - 40), match.start()):
+            edits.append((match.start(), match.end(), names[match.group(1)]))
+    return _edit(body, edits, shifts)
+
+
 # ---------- Analyse ----------
 
 def _letter(n):
@@ -1255,6 +1295,7 @@ def extract(text, bbl="", positions=None):
     end = body.find("\\end{document}")
     body = body[:end] if end >= 0 else body
     rewritten = [] if positions is not None else None
+    body = expand_shorthands(body, shorthands(text, envs), rewritten)
     body = normalize_proofs(body, envs, rewritten)
     section_starts = {}      # section → position de sa commande dans le texte
 

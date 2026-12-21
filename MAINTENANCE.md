@@ -451,6 +451,11 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   environments the class provides (svjour3, siamart: `CLASS_THEOREMS` in `texstructure.declarations`, a standard
   name used with no `\newtheorem` nor `\newenvironment`, own counter, printed numbers from the `.aux` when compiled
   here). Up to 1.14.12 these papers had no statement at all (6 out of 75 arXiv sources of 2016-2021).
+  Argument-free shorthands whose body is exactly a `\begin` or `\end` of a statement, proof or equation (or
+  `\nonumber`) are expanded before the analysis (`texstructure.shorthands`); other macros are not. Simulated numbers:
+  numbered equations advance the counter only when a statement shares it (`\newtheorem{theorem}[equation]`), one per row
+  in align, gather and the like, the last empty one included as LaTeX does; the `appendices` environment numbers like
+  `\appendix`.
   List labels unknown to LaTeXML ("(enumi)", e.g. `\greek*` from moreenum): redone by `relabelLists`
   (amsfix.js) based on the source (`texsource._label_format`), cross-references and tooltips included. Non-printed text:
   `strip_hidden` also removes the argument of an empty macro (`\newcommand{\comment}[1]{}`). LaTeXML is launched in the document's folder

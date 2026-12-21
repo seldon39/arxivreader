@@ -1695,7 +1695,7 @@ class Plan:
         """Ligne où mettre la note en marge d'un énoncé : après la ligne du \\begin{…}[…] (et d'un \\label seul sur la
         ligne suivante) ; sur la ligne du \\begin quand l'énoncé tient sur cette ligne."""
         text, lines = self.files[name], self.lines[name]
-        begin = re.compile(r"\\begin\s*\{[^{}]*\}").match(text, offset)
+        begin = re.compile(r"\\(?:begin\s*\{[^{}]*\}|[A-Za-z]+)").match(text, offset)  # ou raccourci (\\bthm)
         pos = begin.end() if begin else offset + 1
         if begin:
             look = re.compile(r"(?:\s|(?<!\\)%[^\r\n]*)*").match(text, pos).end()

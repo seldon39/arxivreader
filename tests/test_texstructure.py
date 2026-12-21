@@ -125,6 +125,48 @@ class SharedEquationCounter(unittest.TestCase):
         self.assertEqual(structure["nodes"][-3]["label"], "Theorem 1.11")
 
 
+class Shorthands(unittest.TestCase):
+    SOURCE = r"""\documentclass{amsart}
+\usepackage{amsmath}
+\newtheorem{thm}{Theorem}
+\newtheorem{lem}[thm]{Lemma}
+\newcommand{\bthm}{\begin{thm}}
+\newcommand\ethm{\end{thm}}
+\def\blem{\begin{lem}[Key]}
+\def\elem{\end{lem}}
+\newcommand{\bpf}{\begin{proof}}
+\newcommand{\epf}{\end{proof}}
+\newcommand{\odd}{\begin{thm}}
+\renewcommand{\odd}{odd}
+\newcommand{\framed}[1]{\begin{thm}#1\end{thm}}
+\begin{document}
+\blem\label{lem:a} First. \elem
+\bthm[Main]\label{thm:b} Second, \odd{} and x\\bthm. \ethm
+\bpf By Lemma~\ref{lem:a}. \epf
+\end{document}
+"""
+
+    def test_statements_opened_by_shorthands(self):
+        positions = {}
+        structure = extract(self.SOURCE, positions=positions)
+        self.assertEqual(structure, extract(self.SOURCE))
+        first, second = structure["nodes"]
+        self.assertEqual((first["label"], first["name"], second["label"], second["name"]),
+                         ("Lemma 1", "Key", "Theorem 2", "Main"))
+        self.assertEqual((second["uses"], len(second["proofs"])), ([first["id"]], 1))
+        self.assertEqual(structure["labels"], {"lem:a": first["id"], "thm:b": second["id"]})
+        start, end = positions["nodes"][second["id"]]  # places dans le texte d'origine (copie annotée)
+        self.assertTrue(self.SOURCE[start:end].startswith(r"\bthm[Main]") and self.SOURCE[start:end].endswith(r"\ethm"))
+        start, end = positions["proofs"][second["proofs"][0]]
+        self.assertEqual(self.SOURCE[start:end], r"\bpf By Lemma~\ref{lem:a}. \epf")
+
+    def test_equation_shorthands_count(self):
+        structure = extract(r"""\newtheorem{thm}[equation]{Theorem}\def\be{\begin{equation}}\def\ee{\end{equation}}
+\def\nn{\nonumber}
+\begin{document}\be a \ee\be b\nn \ee\begin{thm}x\end{thm}\end{document}""")
+        self.assertEqual(structure["nodes"][0]["label"], "Theorem 2")
+
+
 class ClassTheorems(unittest.TestCase):
     """Énoncés que la classe déclare elle-même (svjour3, siamart…), employés sans \\newtheorem dans la source."""
 
