@@ -88,7 +88,8 @@ git clone https://github.com/seldon39/arxivreader.git && cd arxivreader
 ./arxivreader            # creates .venv from requirements.lock (macOS: in .venv.nosync, out of iCloud), starts the server, opens the browser
 ```
 
-The server runs at http://127.0.0.1:8710 with the library in `library/`. For experiments, use another port
+The server runs at http://127.0.0.1:8710 with the library in `library/` (open the page through `./arxivreader`: the
+bare address has no session token). For experiments, use another port
 and a **copy** of a library, never someone's real one:
 
 ```bash

@@ -89,7 +89,8 @@ git clone https://github.com/seldon39/arxivreader.git && cd arxivreader && ./arx
 ```
 
 La première fois, le script crée l'environnement Python (`.venv/`, ~1 min), puis ouvre http://127.0.0.1:8710/ avec
-`xdg-open` ; Ctrl+C arrête l'application. Autre Python : `PYTHON=python3.14 ./arxivreader`. Mise à jour : `git pull`,
+`xdg-open` (la page ne fonctionne qu'ouverte ainsi : si elle dit que la session a expiré, relancer
+`./arxivreader`) ; Ctrl+C arrête l'application. Autre Python : `PYTHON=python3.14 ./arxivreader`. Mise à jour : `git pull`,
 puis `./arxivreader` de nouveau (l'application signale les nouvelles versions). Les tests tournent sous Linux avec
 Python 3.12 à 3.15 à chaque poussée.
 
@@ -140,6 +141,8 @@ Sous Linux, voir [Linux](#linux) plus haut. Sur un Mac (développement) :
 
 La première fois, le script crée l'environnement Python (~1 min) dans `.venv.nosync/`, qu'iCloud ne synchronise
 pas, avec `.venv` comme lien vers lui. L'adresse est http://127.0.0.1:8710/ ; le serveur n'écoute que sur cet ordinateur (pas sur le Wi-Fi).
+Ouvrir la page par `./arxivreader` plutôt qu'en tapant cette adresse : le script lui transmet la clé de la session,
+sans laquelle la page dit que la session a expiré.
 
 ## Ce que fait la version actuelle (étape 1 : lecteur structuré)
 

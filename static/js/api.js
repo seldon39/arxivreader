@@ -10,7 +10,8 @@ const versioned = (id) => (reading.get(id) ? { "X-ArXivReader-Version": String(r
 
 function failure(status, data) {
   const stale = data?.detail === "stale_version";
-  const error = new Error(stale ? t("reader.stale") : (data && (data.error || data.detail)) || `HTTP ${status}`);
+  const expired = status === 403 && data === "Forbidden token"; // page ouverte sans le jeton de la session du serveur
+  const error = new Error(stale ? t("reader.stale") : expired ? t("error.sessionExpired") : (data && (data.error || data.detail)) || `HTTP ${status}`);
   error.status = status;
   if (stale) error.code = "stale_version";
   else if (data && typeof data.code === "string") error.code = data.code; // cause précise (traduite par la page)

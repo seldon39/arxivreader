@@ -16,6 +16,7 @@ import unittest.mock
 from fastapi.testclient import TestClient
 
 from app import db, keystore, main, providers
+from tests import jsfunction
 
 
 class Token(unittest.TestCase):
@@ -117,6 +118,16 @@ class Launcher(unittest.TestCase):
             self.assertIn("open http://127.0.0.1:8710/?c=one-use-code", argv, running)
             self.assertNotIn("s3cretsession", argv, running)
             self.assertIn('header = "X-ArXivReader-Token: s3cretsession"', stdin, running)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class ExpiredSession(unittest.TestCase):
+    def test_refused_token_is_said_in_words(self):
+        message = 'status => { globalThis.t = (key) => key; return failure(403, status).message; }'
+        self.assertEqual(jsfunction.run("api.js", "failure", f'["Forbidden token", "Forbidden site"].map({message})'),
+                         ["error.sessionExpired", "HTTP 403"])
+        i18n = (pathlib.Path(__file__).resolve().parent.parent / "static/js/i18n.js").read_text(encoding="utf-8")
+        self.assertEqual(i18n.count('"error.sessionExpired":'), 2)
 
 
 class Keychain(unittest.TestCase):

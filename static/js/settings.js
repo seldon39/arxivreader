@@ -51,8 +51,9 @@ export async function loadSettings() {
       settings.language = systemLanguage();
       api.saveSettings({ language: settings.language }).catch(() => {});
     }
-  } catch {
+  } catch (error) {
     // le serveur répondra aux prochains enregistrements ; on garde les valeurs par défaut
+    if (error.status === 403) settings.language = systemLanguage(); // session expirée : dit dans la langue du système
   }
   applySettings();
 }
