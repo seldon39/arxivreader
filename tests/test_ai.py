@@ -1111,6 +1111,11 @@ class Chapters(unittest.TestCase):
             before, after = prompt.split("Note from the application: the text of")
             self.assertTrue(before.rstrip().endswith(f"</chapter_{task}>"))  # hors du bloc, après lui
             self.assertIn('Uses', before.rsplit(f"<chapter_{task} ", 1)[1])  # celui du chapitre coupé
+        # modèle local, tous les chapitres coupés : les notes tiennent aussi dans la limite
+        docs = [(f"c{i}", "x" * 20000) for i in range(20)]
+        _, prompt = ai.book_prompt(self.paper, self.structure, "review", docs, limit=70000, profile="", cut={c for c, _ in docs})
+        self.assertEqual(prompt.count("was cut off"), 20)
+        self.assertLessEqual(len(prompt), 70000)
 
     def test_book_prompt_guards(self):
         """Titres de chapitres sans balise dans les renvois ; fiche du chapitre gardée quand une relecture est coupée."""
@@ -1845,6 +1850,8 @@ class FileMentions(unittest.TestCase):
                 self.skipTest("the bundled CLI did not reach the fake API here")
             self.assertEqual(answer, "ok")
             self.assertIn("PAPERTEXT", sent)  # la demande est bien partie
+            if images:  # l'image jointe à la question, elle, est toujours envoyée
+                self.assertIn(base64.b64encode(png).decode(), sent)
             for canary in ("CANARY-HOME", "CANARY-LISTED", "CANARY-TOKEN", "CANARY-ABSOLUTE"):
                 self.assertNotIn(canary, sent)
 

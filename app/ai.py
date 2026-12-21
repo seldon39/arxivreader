@@ -763,17 +763,18 @@ def book_prompt(paper, structure, task, docs, language="fr", limit=PAPER_LIMIT, 
               f"<contents>\n{html.escape(contents, quote=False)}\n</contents>",
               f"<{word}_links>\n" + ("\n".join(links) if links else f"No cross-reference between {word}s was found.")
               + f"\n</{word}_links>"]
-    # part de chaque chapitre : le tout tient dans la limite du modèle (beaucoup de chapitres, modèle local)
-    share = max(1000, (limit - sum(map(len, blocks)) - 6000) // max(1, len(docs)))
+    # part de chaque chapitre : le tout tient dans la limite du modèle (beaucoup de chapitres, modèle local), notes de
+    # coupure comprises
+    share = max(1000, (limit - sum(map(len, blocks)) - 6000 - 500 * len(cut)) // max(1, len(docs)))
     for chapter, text in docs:
         body = BOOK_TAGS.sub(lambda m: m.group(0).replace("<", "&lt;"), _cut_middle(text or "", share, task == "review"))
         name = html.escape(titles.get(chapter, chapter), quote=True)
         block = f'<{tag} {word}="{name}">\n{body}\n</{tag}>'
-        if chapter in cut:  # hors du bloc, comme _review_block
+        if chapter in cut:  # hors du bloc, comme _review_block ; sans le titre, écrit par l'auteur
             missing = ("so points may be missing: do not treat their absence as the absence of problems, nor state that "
                        f"its results are proved as written; say that the review of this {word} is incomplete"
                        if task == "review" else f"so its end is missing: do not take it to cover the whole {word}")
-            block += (f'\nNote from the application: the text of the <{tag}> just above ({word} "{name}") was cut off '
+            block += (f'\nNote from the application: the text of the <{tag}> just above was cut off '
                       f"(length limit or filter), {missing}.")
         blocks.append(block)
     blocks.append((SECTIONS_PROMPTS if by_section else BOOK_PROMPTS)[task])
@@ -1753,8 +1754,6 @@ def build_prompt(paper, structure, task, target=None, quote=None, question=None,
     if history:
         instruction = HISTORY_PROMPT + (" This message replies to the exchange marked replied_to=\"yes\"." if replied else "") \
             + "\n\n" + instruction
-    elif replied:
-        instruction = "This is a follow-up to the previous exchange above. " + instruction
     if question and task != "ask":
         instruction += f"\n\nThe reader adds: {question}"
     elif question:
