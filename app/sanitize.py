@@ -62,9 +62,14 @@ ALLOWED_ATTRS = {
     "font-weight", "font-style", "text-anchor", "dominant-baseline", "overflow", "version",
     "xmlns", "preserveaspectratio", "marker-end", "marker-start", "offset", "stop-color", "patternunits",
     "patterncontentunits", "patterntransform",
+    # découpe, règle pair-impair, pointillés et dégradés des dessins TikZ
+    "clip-path", "clip-rule", "fill-rule", "stroke-dashoffset", "stroke-miterlimit", "fx", "fy", "gradientunits",
+    "gradienttransform", "spreadmethod", "stop-opacity",
 }
 
 UNSAFE_STYLE = re.compile(r"url\s*\(|expression|javascript|@import|behavior", re.I)
+# renvoi à un élément de la page (découpe, dégradé ou motif d'un dessin) : le seul « url( » gardé
+LOCAL_URL = re.compile(r"url\(\s*#[\w.:-]+\s*\)", re.I)
 # position fixe ou collante : un élément de l'article pourrait couvrir l'interface (et ses liens s'ouvrir dehors) ;
 # position relative ou absolue (texte remonté, \raisebox de LaTeXML) : gardée, elle reste dans l'article
 PINNED = re.compile(r"position\s*:\s*(fixed|sticky)\s*(!important)?\s*;?", re.I)
@@ -95,6 +100,10 @@ def _code_point(number):
     return chr(0xFFFD if number == 0 or 0xD800 <= number <= 0xDFFF or number > 0x10FFFF else number)
 
 
+def _unsafe(style):
+    return UNSAFE_STYLE.search(LOCAL_URL.sub("", style))
+
+
 def _clean_style(value):
     """Style nettoyé, ou None s'il est à retirer entièrement."""
     # « /* » : dans une chaîne ou après « \\ », le navigateur n'y voit pas un commentaire, et ce qui suit compte ;
@@ -102,14 +111,14 @@ def _clean_style(value):
     if "/*" in value:
         return None
     normal = _normal_css(value)
-    if UNSAFE_STYLE.search(normal):
+    if _unsafe(normal):
         return None
     if PINNED.search(normal):
         while PINNED.search(normal):  # « posposition:fixedition:fixed » : le retrait en recompose un
             normal = PINNED.sub("", normal)
         # rendu sous sa forme normale, que le navigateur relit : aucun échappement ni commentaire ne doit y rester
         # (« positi\\5c 6f n »), ni mot interdit recomposé par le retrait
-        if "\\" in normal or "/*" in normal or UNSAFE_STYLE.search(normal):
+        if "\\" in normal or "/*" in normal or _unsafe(normal):
             return None
         return normal
     return value
@@ -277,6 +286,8 @@ def sanitize_document(html, base_url):
                     element.attrs[attr] = kept if isinstance(value, list) else " ".join(kept)
                 else:
                     del element.attrs[attr]
+            elif key == "clip-path" and not LOCAL_URL.fullmatch(str(value).strip()):
+                del element.attrs[attr]
             elif key == "style":
                 cleaned = _clean_style(str(value))
                 if cleaned is None:

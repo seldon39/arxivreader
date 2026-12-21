@@ -1208,7 +1208,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   style as the browser reads it (`_normal_css`: escapes such as `fi\78 ed` resolved; `\0`, a surrogate `\D800` or a value past
   `\10FFFF` become U+FFFD). A style containing `/*` is dropped (inside a string it opens no comment, and LaTeXML
   writes none); when a pinned position had to be removed, what is left is read again by the browser, so it is dropped
-  if it still holds an escape or a forbidden word. A
+  if it still holds an escape or a forbidden word. The only `url()` kept is a fragment of the page (`url(#id)`,
+  `LOCAL_URL`, also the only value of `clip-path`): TikZ drawings need it, with their clipping, even-odd and gradient
+  attributes (`ALLOWED_ATTRS`). A
   `content.html` stored before these rules gets the same treatment when read, reserved names below included
   (`clean_stored`, in the `/content` route; a page with none of them, `_STORED_RISK`, is returned as is, without parsing;
   a cleaned page is written back once, so a page of several MB is parsed only on its first opening).

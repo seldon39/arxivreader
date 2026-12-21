@@ -182,6 +182,32 @@ class Import(unittest.TestCase):
         self.assertIn("inset:0", fragment.select_one("#a")["style"])
         self.assertEqual(fragment.select_one("#b")["style"], "position:relative; bottom:0.5em")
 
+    def test_tikz_drawing_kept(self):
+        """Découpe, règle pair-impair, phase des pointillés et dégradés d'un dessin TikZ de LaTeXML gardés ; seul un
+        renvoi « url(#…) » à la page passe, jamais une adresse."""
+        from app.sanitize import clean_stored
+        drawing = ('<svg class="ltx_picture"><clipPath id="pgfcp1"><path d="M0 0" clip-rule="evenodd"></path></clipPath>'
+                   '<g clip-path="url(#pgfcp1)"><path d="M0 0" fill-rule="evenodd" stroke-dashoffset="3" '
+                   'stroke-miterlimit="2"></path></g><defs><radialGradient id="pgfsh3" fx="0.4" fy="0.6" '
+                   'gradientUnits="userSpaceOnUse" spreadMethod="pad"><stop offset="0" stop-opacity="0.5"></stop>'
+                   '</radialGradient><linearGradient id="pgfsh5" gradientTransform="rotate(90)"></linearGradient></defs>'
+                   '<circle r="1" style="fill:url(#pgfsh3);stroke:none"></circle>'
+                   '<rect style="fill:url(#pgfsh5);stroke:none"></rect></svg>')
+        fragment, _ = sanitize_document(f'<article class="ltx_document">{drawing}</article>', "https://arxiv.org/html/2101.00002v1/")
+        out = str(fragment)
+        for text in ('clip-path="url(#pgfcp1)"', 'clip-rule="evenodd"', 'fill-rule="evenodd"', 'stroke-dashoffset="3"',
+                     'stroke-miterlimit="2"', 'fx="0.4"', 'fy="0.6"', 'gradientunits="userSpaceOnUse"', 'spreadmethod="pad"',
+                     'stop-opacity="0.5"', 'gradienttransform="rotate(90)"', 'style="fill:url(#pgfsh3);stroke:none"',
+                     'style="fill:url(#pgfsh5);stroke:none"'):
+            self.assertIn(text, out)
+        self.assertIn("url(#pgfsh3)", clean_stored(out + '<p style="top:0\\3b "></p>'))  # relu : gardé aussi
+        outside = ('<article class="ltx_document"><svg><g clip-path="url(https://x.org/a.svg#c)">'
+                   '<path style="fill:url(https://x.org/a.svg#c)"></path><path style="fill:url(#a) url(//x.org/b)"></path>'
+                   '<path style="fill:url(#a);stroke:u\\72l(http://x.org/c)"></path>'
+                   '<path style="fill:url(#a/*);stroke:url(http://x.org/d);x:*/"></path></g></svg></article>')
+        fragment, _ = sanitize_document(outside, "https://arxiv.org/html/2101.00002v1/")
+        self.assertNotIn("x.org", str(fragment))
+
     def test_images_only_from_arxiv(self):
         # adresse absolue hors d'arXiv (réseau local, autre site) : jamais demandée par le serveur
         html = """<html><body><article class="ltx_document"><img src="https://ar5iv.labs.arxiv.org/x.png"/>
