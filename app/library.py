@@ -323,6 +323,7 @@ def _write_pdf_text(folder, data):
 
 PENDING = "pending"
 _imports = {}  # article → événement de fin de son import en arrière-plan
+_import_failures = set()  # articles dont le dernier import en arrière-plan a échoué
 _imports_guard = threading.Lock()
 
 
@@ -356,6 +357,7 @@ def _start_import(arxiv_id, paper_id, task=None):
         if paper_id in _imports:
             return
         done = _imports[paper_id] = threading.Event()
+        _import_failures.discard(paper_id)
 
     def run():
         try:
@@ -366,6 +368,8 @@ def _start_import(arxiv_id, paper_id, task=None):
                     import_paper(arxiv_id, add_to_library=False, must_exist=True)  # garde la place dans la bibliothèque telle qu'elle est alors
         except Exception as error:
             log.warning("import de %s en arrière-plan impossible : %s", arxiv_id, error)
+            with _imports_guard:
+                _import_failures.add(paper_id)
         finally:
             with _imports_guard:
                 _imports.pop(paper_id, None)
@@ -383,6 +387,11 @@ def update_in_background(paper_id):
 def importing(paper_id):
     with _imports_guard:
         return paper_id in _imports
+
+
+def import_failed(paper_id):
+    with _imports_guard:
+        return paper_id in _import_failures
 
 
 def ensure_ready(paper_id, timeout=180):

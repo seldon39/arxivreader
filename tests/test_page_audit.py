@@ -303,5 +303,24 @@ console.log(JSON.stringify(out));
         self.assertEqual(node_stdin(self.SCRIPT % methods), [expected, expected])
 
 
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class UpdateButton(unittest.TestCase):
+    """updatePaper de library.js : un téléchargement qui échoue n'est pas annoncé « Article mis à jour »."""
+
+    SCRIPT = """
+const t = (key) => key, icons = {}, openRoute = () => {}, toasts = [], toast = (message) => toasts.push(message);
+let failed, version;
+const api = { refresh: async () => {}, importing: async () => ({ running: false, failed }),
+  papers: async () => [{ id: "p", version }], versions: async () => ({ versions: [] }) };
+%s
+for ([failed, version] of [[true, 1], [false, 1], [false, 2]]) await updatePaper({ id: "p", version: 1 });
+console.log(JSON.stringify(toasts));
+"""
+
+    def test_failed_download_is_said(self):
+        self.assertEqual(node(self.SCRIPT % jsfunction.source_of("library.js", "updatePaper")),
+                         ["feed.newVersionFailed", "library.updated", "library.updated"])
+
+
 if __name__ == "__main__":
     unittest.main()

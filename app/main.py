@@ -1261,7 +1261,7 @@ def open_paper_version(paper_id: str, version: int):
 @app.get("/api/papers/{paper_id}/importing")
 def paper_importing(paper_id: str):
     checked_paper(paper_id)
-    return {"running": library.importing(paper_id)}
+    return {"running": library.importing(paper_id), "failed": library.import_failed(paper_id)}
 
 
 @app.delete("/api/papers/{paper_id}")

@@ -12,10 +12,11 @@ import { addToLibrary, dragEnded, dragGroup, fileInFolder, forgetSelected, selec
 // Mise à jour d'un article (carte de la bibliothèque, section « nouvelles versions » du feed), suivie jusqu'à la fin ; `version` : celle installée
 export async function updatePaper({ id, version }, { expectNew = false } = {}) {
   await api.refresh(id); // en arrière-plan : on suit l'import (aucune longue requête)
-  for (let i = 0; i < 200 && (await api.importing(id)).running; i++) await new Promise((r) => setTimeout(r, 1500));
+  let state;
+  for (let i = 0; i < 200 && (state = await api.importing(id)).running; i++) await new Promise((r) => setTimeout(r, 1500));
   // nouvelle version : elle commence sans notes, celles de l'ancienne restent sur l'ancienne
   const now = (await api.papers()).find((p) => p.id === id);
-  if (expectNew && now?.version === version) { toast(t("feed.newVersionFailed"), { error: true, duration: 6000 }); return; } // réseau coupé, arXiv indisponible
+  if ((expectNew || state.failed) && now?.version === version) { toast(t("feed.newVersionFailed"), { error: true, duration: 6000 }); return; } // réseau coupé, arXiv indisponible
   const before = now && now.version !== version && (await api.versions(id)).versions.find((v) => v.version === version);
   const marked = before && (before.notes || before.answers);
   // notes restées sur l'ancienne version : un clic l'ouvre

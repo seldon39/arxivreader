@@ -78,6 +78,23 @@ class Base(unittest.TestCase):
         self.fail("import toujours en cours")
 
 
+class FailedUpdate(Base):
+    def test_importing_tells_that_the_update_failed(self):
+        self.installed(1)
+        client = TestClient(main.app, base_url=BASE)
+
+        def state():
+            self.wait(ID)
+            return client.get(f"/api/papers/{ID}/importing").json()
+
+        with mock.patch.object(library, "import_paper", side_effect=ArxivError("hors ligne")):
+            library.update_in_background(ID)
+            self.assertEqual(state(), {"running": False, "failed": True})
+        with mock.patch.object(library, "import_paper"):  # nouvel essai réussi : l'échec est oublié
+            library.update_in_background(ID)
+            self.assertEqual(state(), {"running": False, "failed": False})
+
+
 class Update(Base):
     def test_new_version_archives_the_old_one_with_its_notes(self):
         self.installed(1)

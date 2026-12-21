@@ -932,7 +932,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   `ai/book`, position) answers 409 `stale_version`, shown with "Reload" (`util.toastError`, key `reader.stale`). Editing an
   existing annotation by id is not checked (the note followed its text). Page: `reader.versionChip` (menu `contextMenuAt`,
   polls `api.importing`), version notice, tab title "(vk)", library toggle hidden for an archive; `library.updatePaper`
-  chooses the toast (`library.updatedMarks` when the previous version has notes or answers). Tests: `tests/test_versions.py`.
+  chooses the toast (`library.updatedMarks` when the previous version has notes or answers; `feed.newVersionFailed` when the
+  version did not change and `…/importing` answers `failed`, i.e. the background import raised). Tests: `tests/test_versions.py`.
 
 - New versions in the feed: `library.new_versions(force)` lists library papers with a newer arXiv version of the last
   `NEW_VERSIONS_DAYS` (45) that is not installed; arXiv asked at most every `NEW_VERSIONS_KEEP` (6 h), `force` from the
