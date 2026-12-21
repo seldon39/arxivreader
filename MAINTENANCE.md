@@ -1118,6 +1118,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   was deleted here, put in the Zotero 7 trash or deleted for good (Zotero 6, trash emptied before the sync: the item no
   longer carries the subcollection, and a removal cannot be told from the deletion), even after an interrupted pass.
   Consequence: after "Synchronise now", the papers of folders that vanished together with their items are kept.
+  A folder deleted here comes back only if something was filed into its subcollection since the last pass: items that
+  are never linked (no arXiv identifier, duplicate) are told apart by the table `zotero_unlinked`, rewritten at the
+  end of each successful pass.
 - **No request from the page may wait for long** (WebKit may abandon a request that has gone about
   one minute without a response): an import always goes to the background (`POST /api/papers`, update
   `POST /api/papers/{id}/refresh` tracked through `…/importing`), a server-side wait is capped at 45 s (`ensure_ready(..., timeout=45)`, also in `ai._other_version`: the question to the AI is silent until the prompt is built)

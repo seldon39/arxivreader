@@ -306,6 +306,33 @@ class Sync(unittest.TestCase):
         self.assertIn("1003.2523", self.folder_of("Toeplitz")["papers"])
         self.assertIn(self.zotero.named("Toeplitz"), self.zotero.collections)
 
+    def test_folder_deleted_with_a_book_or_a_duplicate(self):
+        """Élément jamais lié (sans identifiant arXiv, ou second élément d'un article) rangé dans un dossier : vu à la
+        dernière synchronisation, il ne fait plus revenir le dossier supprimé ; rangé depuis, si."""
+        a = save("0806.2370", "Toeplitz operators")
+        folder = folders.create("Toeplitz", [a])
+        self.run_sync()
+        key = self.zotero.named("Toeplitz")
+        for extra in ({"itemType": "book", "title": "Holomorphic Morse inequalities"},
+                      {"itemType": "preprint", "title": "Again", "archiveID": "arXiv:0806.2370"}):
+            self.zotero.add_item({**extra, "collections": [key]})
+        report = self.run_sync()
+        self.assertEqual((report["skipped"], report["duplicates"]), (1, 1))
+        folders.delete(folder["id"])
+        self.run_sync()
+        self.assertEqual(folders.list_folders(), [])
+        self.assertNotIn(key, self.zotero.collections)
+        # un livre rangé depuis la dernière synchronisation : le dossier revient, avec sa sous-collection
+        folder = folders.create("Toeplitz", [a])
+        self.run_sync()
+        self.zotero.add_item({"itemType": "book", "title": "New book", "collections": [self.zotero.named("Toeplitz")]})
+        folders.delete(folder["id"])
+        self.run_sync()
+        self.assertEqual([f["name"] for f in folders.list_folders()], ["Toeplitz"])
+        folders.delete(self.folder_of("Toeplitz")["id"])  # désormais vu
+        self.run_sync()
+        self.assertEqual(folders.list_folders(), [])
+
     def test_folder_deleted_keeps_its_papers(self):
         """Élément rangé seulement dans une sous-collection : le dossier supprimé (ici ou dans Zotero), l'article reste
         dans la bibliothèque et son élément revient à la racine « arXivReader » (pas pris pour un retrait)."""
