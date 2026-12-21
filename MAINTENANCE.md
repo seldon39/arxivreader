@@ -427,7 +427,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   not found) replaced by symbolic links with a simple name (`_ascii`), the author's macros expanded in the
   copy of the `.bib` (LaTeXML reads it without the preamble: `_expand_macros`), labels of TikZ drawings with no height or
   depth and badly placed matrices (diagrams) (`FIGURE_LABELS`, loaded by `--preload`: same measurements as
-  arXiv's output, matrices marked `ltx_tikzmatrix_base` that `figures.js` does not correct), hatchings whose pattern
+  arXiv's output, matrices set on the baseline of their last row, as TeX and recent LaTeXML versions do; for arXiv pages made by an
+  older version, `figures.matrixRaise` measures the error: `cd` arrows then leave 3,5 px above the baseline, the math axis), hatchings whose pattern
   is lost (`fix_patterns`), text-only line of a node turned into an SVG `<text>` (wrapped, same module),
   cross-references of fixed-width drawings (`_figure_refs`: number from the `.aux`, link kept by `\arxivreaderref`).
   PDF figures (Image::Magick absent: `ltx_missing_image`) converted to PNG before LaTeXML (`_raster_figures`: sips,

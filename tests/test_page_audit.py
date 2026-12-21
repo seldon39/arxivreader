@@ -451,5 +451,24 @@ class LongThread(unittest.TestCase):
         self.assertEqual(node(script), [1, 0, 1])
 
 
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class DiagramRows(unittest.TestCase):
+    """Diagrammes (matrices TikZ) : hauteur dont LaTeXML les pose trop haut (valeurs de 2510.13564 et 2510.13579)."""
+
+    def raised(self, matrix, rows, d=-1):
+        return jsfunction.run("figures.js", "matrixRaise", """(() => {
+          const element = (d, f) => ({ transform: { baseVal: { consolidate: () => ({ matrix: { a: 1, b: 0, c: 0, d, e: 0, f } }) } } });
+          const rows = %s.map((f) => element(1, f));
+          return Math.round(matrixRaise(Object.assign(element(%s, %s), { querySelectorAll: () => rows })) * 100) / 100;
+        })()""" % (json.dumps(rows), d, matrix))
+
+    def test_raise_is_the_gap_to_the_last_row(self):
+        self.assertEqual(self.raised(75.57, [16.81, 67.05]), 8.52)  # ancienne version de LaTeXML
+        self.assertEqual(self.raised(67.05, [16.81, 67.05]), 0)  # récente : déjà sur sa ligne de base
+        self.assertEqual(self.raised(75.57, []), 0)
+        self.assertEqual(self.raised(75.57, [16.81], d=1), 0)  # autre repère : rien
+        self.assertEqual(jsfunction.run("figures.js", "matrixRaise", "matrixRaise(undefined)"), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

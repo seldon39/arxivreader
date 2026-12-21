@@ -216,6 +216,11 @@ class Reader {
       this.article.classList.remove("typesetting");
     }
     if (this.destroyed) return;
+    if (this.figures?.length) { // polices des formules : sans elles, étiquettes des dessins décalées de 4 à 6 px
+      this.content.getBoundingClientRect(); // mise en page : les polices employées sont demandées
+      await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 1000))]);
+      if (this.destroyed) return;
+    }
     layoutFigures(this.figures);
     this.markWideMath();
     await Promise.all([this.annotator.load(), this.assistant.load()]);

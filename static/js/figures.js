@@ -17,6 +17,14 @@ function matrixTo(svg, element) {
   return matrix;
 }
 
+// De combien LaTeXML a posé une matrice TikZ trop haut : TeX la pose sur la ligne de base de sa dernière rangée, dont la
+// position est connue ; LaTeXML l'estimait. 0 pour ses versions récentes et nos conversions (latexml.py)
+function matrixRaise(matrix) {
+  const last = [...(matrix?.querySelectorAll(":scope > .ltx_tikzmatrix_row") || [])].pop();
+  const [own, row] = [matrix, last].map((element) => element?.transform?.baseVal?.consolidate?.()?.matrix);
+  return own && row && own.a === 1 && own.b === 0 && own.c === 0 && own.d === -1 ? own.f - row.f : 0;
+}
+
 function viewBoxScale(svg) {
   const box = svg.viewBox?.baseVal;
   const width = svg.getBoundingClientRect().width;
@@ -235,14 +243,10 @@ export function prepareFigures(root) {
       const label = document.createElement("span");
       label.className = "figure-label";
       label.matrix = matrixTo(svg, fo);
-      // Cellule d'un diagramme (tikz-cd, matrice TikZ) : LaTeXML compte deux fois la hauteur du texte
-      // (ligne de la matrice déjà posée sur la ligne de base, plus la translation propre à l'étiquette) ;
-      // les nœuds remontent alors vers les flèches qui en partent. On retire cette translation. Pas pour les
-      // matrices déjà posées sur leur ligne de base (LaTeXML 0.8.8 corrigé à la conversion, latexml.py).
-      const own = fo.transform?.baseVal?.consolidate?.()?.matrix;
-      if (fo.closest(".ltx_tikzmatrix_col") && !fo.closest(".ltx_tikzmatrix_base") && own && own.a === 1 && own.b === 0 && own.c === 0 && own.d === -1 && own.e === 0) {
-        label.matrix = label.matrix.multiply(new DOMMatrix().translate(0, own.f));
-      }
+      // Cellule d'un diagramme (tikz-cd, matrice TikZ) : les anciennes versions de LaTeXML posent la matrice trop
+      // haut (nœuds au-dessus des flèches qui en partent)
+      const raised = matrixRaise(fo.closest(".ltx_tikzmatrix_col")?.closest(".ltx_tikzmatrix"));
+      if (raised) label.matrix = label.matrix.multiply(new DOMMatrix().translate(0, raised));
       label.geometry = {
         x: fo.x?.baseVal?.value || 0,
         y: fo.y?.baseVal?.value || 0,

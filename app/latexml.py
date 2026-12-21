@@ -524,7 +524,7 @@ LAYOUT_ONLY = ("typearea", "scrlayer-scrpage", "scrlayer", "scrextend", "scrbase
 # connu (_figure_refs).
 # Matrices TikZ (diagrammes) : 0.8.8 estime la ligne de base de la dernière ligne (moitié de sa hauteur) ; elle est
 # connue, c'est la position de cette ligne (comme dans la version suivante de LaTeXML). Classe « ltx_tikzmatrix_base » :
-# figures.js ne leur applique pas la correction faite pour les pages d'arXiv.
+# repère de cette correction (figures.matrixRaise n'y trouve plus d'écart).
 FIGURE_LABELS = r"""package LaTeXML::Package::Pool;
 use strict;
 use LaTeXML::Package;
