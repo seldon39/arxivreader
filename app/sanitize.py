@@ -69,7 +69,6 @@ UNSAFE_STYLE = re.compile(r"url\s*\(|expression|javascript|@import|behavior", re
 # position relative ou absolue (texte remonté, \raisebox de LaTeXML) : gardée, elle reste dans l'article
 PINNED = re.compile(r"position\s*:\s*(fixed|sticky)\s*(!important)?\s*;?", re.I)
 CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|(.))", re.S)  # « \r\n » : un seul blanc
-CSS_COMMENT = re.compile(r"/\*.*?(?:\*/|$)", re.S)
 DATA_IMAGE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml)[;,]", re.I)
 
 # Ce qui appartient à l'interface : un article n'a pas à porter ces identifiants (getElementById trouverait l'article
@@ -86,9 +85,8 @@ NOISE_SELECTORS = [
 
 
 def _normal_css(value):
-    """Style tel que le navigateur le lit : commentaires CSS retirés, échappements résolus (« fi\\78 ed » = « fixed »,
-    « u\\72l( » = « url( »). Les filtres PINNED et UNSAFE_STYLE ne s'appliquent qu'à cette forme."""
-    value = CSS_COMMENT.sub("", value)
+    """Style tel que le navigateur le lit : échappements résolus (« fi\\78 ed » = « fixed », « u\\72l( » = « url( »).
+    Les filtres PINNED et UNSAFE_STYLE ne s'appliquent qu'à cette forme."""
     return CSS_ESCAPE.sub(lambda m: _code_point(int(m.group(1), 16)) if m.group(1) else m.group(2), value)
 
 
@@ -99,12 +97,20 @@ def _code_point(number):
 
 def _clean_style(value):
     """Style nettoyé, ou None s'il est à retirer entièrement."""
+    # « /* » : dans une chaîne ou après « \\ », le navigateur n'y voit pas un commentaire, et ce qui suit compte ;
+    # LaTeXML n'écrit pas de commentaires, le style entier est retiré
+    if "/*" in value:
+        return None
     normal = _normal_css(value)
     if UNSAFE_STYLE.search(normal):
         return None
     if PINNED.search(normal):
         while PINNED.search(normal):  # « posposition:fixedition:fixed » : le retrait en recompose un
             normal = PINNED.sub("", normal)
+        # rendu sous sa forme normale, que le navigateur relit : aucun échappement ni commentaire ne doit y rester
+        # (« positi\\5c 6f n »), ni mot interdit recomposé par le retrait
+        if "\\" in normal or "/*" in normal or UNSAFE_STYLE.search(normal):
+            return None
         return normal
     return value
 

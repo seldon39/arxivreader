@@ -119,6 +119,18 @@ class Import(unittest.TestCase):
         self.assertEqual(clean_stored("<p id='toast'>x</p>"), "<p>x</p>")
         self.assertEqual(clean_stored('<p id="viewer">x</p>'), '<p id="viewer">x</p>')
 
+    def test_style_never_read_again_differently(self):
+        """Le style rendu est relu par le navigateur : échappements doublés, « /* » dans une chaîne (pas un commentaire)
+        ou mot recomposé par le retrait ne doivent ni remettre « position:fixed » ni former « url( »."""
+        from app.sanitize import clean_stored
+        for style in ("position:fixed;positi\\5c 6f n:fixed;positi\\5c 5c 6f n:fixed;top:0",
+                      "x:'/*';position:fixed;y:'*/'", "a:\\/*;position:fixed;b:*/",
+                      "urposition:fixedl(http://x.org/a.png)"):
+            html = f'<article class="ltx_document"><p style="{style}">x</p></article>'
+            for out in (str(sanitize_document(html, "https://arxiv.org/html/2101.00002v1/")[0]), clean_stored(html)):
+                self.assertIn(">x</p>", out)
+                self.assertNotIn("style=", out, style)
+
     def test_css_escape_out_of_unicode(self):
         """\\110000 (au-delà d'Unicode) et \\D800 (demi-paire) : U+FFFD, comme le veut CSS ; ni exception ni texte
         impossible à écrire en UTF-8."""
