@@ -22,7 +22,10 @@ English.
 - **Local only.** The server listens on 127.0.0.1; the `local_only` middleware (`app/main.py`) refuses foreign
   hosts, requests from other sites and writes without JSON. Do not weaken it. The only external
   calls are those of section 6.
-- **The AI on a paper has neither tools nor network** and sees only the paper: do not give it any.
+- **The AI on a paper has neither tools nor network** and sees only the paper: do not give it any. `tools=[]` is not
+  enough for the Claude CLI: it reads the `@path` mentions of the text it receives (a paper can hold them) and sends
+  those files, so every launch of it sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` (`ai.CLAUDE_ENV`). Recheck at each SDK
+  update: `tests/test_ai.py`, `FileMentions` (bundled CLI, fake local API, canary files).
 - **Keys and passwords** (Semantic Scholar, Gemini, Zotero, Claude/Codex accounts): the user is the one who
   creates them and pastes them into the settings. Never enter any, and never write any in the code, the logs or error
   messages.
@@ -492,7 +495,7 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 - Dependencies (at every audit): `.venv/bin/pip list --outdated`; security advisories:
   `gh api -X GET /advisories -f ecosystem=pip -f affects=<paquet>@<version>` for each line of requirements.lock;
   pdf.js and MathJax (static/vendor, versions in their READMEs); the Claude Agent SDK and its CLI (options and login change:
-  check whether the application must be adapted); embedded Python (conda-forge) and the Linux CI (3.12 →
+  check whether the application must be adapted, and that `FileMentions` still runs and passes, section 2); embedded Python (conda-forge) and the Linux CI (3.12 →
   3.15). Update: tests, hidden-text check (the 16 papers listed by arXiv:2507.06185, described further down in this file: every
   instruction flagged, none passed on; no script in the repository), then `./arxivreader lock`. Embedded Python = the one in `.venv`
   (`build.sh` rebuilds a conda-forge copy of the same version from it): separate conda environment,

@@ -2006,8 +2006,13 @@ def cli_path():
     return shutil.which("claude")
 
 
+# Sans cela, la CLI lit d'elle-même les fichiers et dossiers « @chemin » du texte qu'on lui passe (article compris),
+# malgré tools=[], et les joint à la demande. À revérifier à chaque mise à jour du SDK (tests/test_ai.py, FileMentions).
+CLAUDE_ENV = {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
+
+
 def _environment():
-    env = dict(os.environ)
+    env = {**os.environ, **CLAUDE_ENV}
     env.pop("ANTHROPIC_API_KEY", None)  # sinon la clé passerait avant la connexion Claude
     return env
 
@@ -2036,7 +2041,7 @@ def _read_claude_models():
         workdir = LIBRARY / "ai"
         workdir.mkdir(parents=True, exist_ok=True)
         options = ClaudeAgentOptions(tools=[], strict_mcp_config=True, setting_sources=[], max_turns=1, cwd=str(workdir),
-                                     cli_path=cli_path(), extra_args={"no-session-persistence": None})
+                                     cli_path=cli_path(), extra_args={"no-session-persistence": None}, env=dict(CLAUDE_ENV))
         os.environ.pop("ANTHROPIC_API_KEY", None)  # la connexion Claude de l'utilisateur, pas une clé d'API
 
         async def read():
@@ -2287,7 +2292,7 @@ async def _stream_claude(system, prompt, model, effort="", images=()):
         cwd=str(workdir),
         cli_path=cli_path(),
         extra_args={"no-session-persistence": None},
-        env={"CLAUDE_CODE_MAX_OUTPUT_TOKENS": _output_tokens()},
+        env={**CLAUDE_ENV, "CLAUDE_CODE_MAX_OUTPUT_TOKENS": _output_tokens()},
         **({"effort": effort} if effort in ("low", "medium", "high", "xhigh", "max") else {}),
     )
     streamed = wrote = False  # wrote : du texte non vide a été transmis
