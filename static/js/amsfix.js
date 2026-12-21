@@ -178,7 +178,13 @@ export function amsBibliography(content) {
       add(part("inbook")?.textContent);
       const series = part("series");
       if (series) add(volume ? `${clean(series.textContent)}, vol. ${clean(volume.textContent)}` : series.textContent);
-      ["edition", "publisher", "place", "address", "school", "institution", "note"].forEach((name) => add(part(name)?.textContent));
+      else if (volume) add(`vol. ${clean(volume.textContent)}`);
+      add(part("edition")?.textContent);
+      // genre d'une thèse ou d'un rapport ; le numéro d'un rapport à sa suite
+      const type = clean(part("type")?.textContent || "");
+      if (item.classList.contains("ltx_bib_report") && number) add(`${type || "no."} ${clean(number.textContent)}`);
+      else add(type);
+      ["publisher", "place", "address", "school", "institution", "note"].forEach((name) => add(part(name)?.textContent));
       if (!pieces.length) {
         const rest = blocks.find((block) => !block.contains(author) && !block.contains(title)
           && !block.querySelector(".ltx_bib_links") && !block.classList.contains("ltx_bib_cited"));

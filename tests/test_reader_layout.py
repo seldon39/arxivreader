@@ -304,6 +304,40 @@ console.log(JSON.stringify([label.style.left || null, label.style.top || null, i
 
 
 @unittest.skipUnless(shutil.which("node"), "Node absent")
+class AmsBibliography(unittest.TestCase):
+    """Référence d'un .bib remise au format amsplain : les champs des blocs d'origine, qui sont retirés, y sont tous.
+    Champs tels que LaTeXML 0.8.8 les écrit."""
+
+    def entry(self, kind, **fields):
+        return node("""
+%s
+const h = (tag, attrs, ...children) => ({ children, append(...more) { this.children.push(...more); } });
+const text = (value) => [value].flat(Infinity).map((v) => (typeof v === "string" ? v : text(v.children))).join("");
+const fields = %s;
+let entry;
+const item = { classList: { contains: (name) => name === "ltx_bib_%s" }, append: (made) => { entry = made; }, querySelectorAll: () => [],
+  querySelector: (selector) => {
+    const value = fields[selector.replace(".ltx_bib_", "")];
+    return value === undefined ? null : { textContent: value, cloneNode: () => ({ childNodes: [value] }) };
+  } };
+amsBibliography({ querySelectorAll: () => [item] });
+console.log(JSON.stringify(text(entry.children)));
+""" % (jsfunction.source_of("amsfix.js", "amsBibliography"), json.dumps(fields), kind))
+
+    def test_volume_of_a_book_without_series(self):
+        self.assertEqual(self.entry("book", author="S. Kobayashi", title="Foundations", year=" (1969)", volume="II", publisher="Interscience"),
+                         "S. Kobayashi, Foundations, vol. II, Interscience, 1969.")
+        self.assertEqual(self.entry("book", author="R. Wells", title="Analysis", edition="Third edition", series="GTM", volume="65",
+                                    publisher="Springer"), "R. Wells, Analysis, GTM, vol. 65, Third edition, Springer.")
+
+    def test_thesis_type_and_report_number(self):
+        self.assertEqual(self.entry("thesis", author="J. Doe", title="On kernels", type="Ph.D. Thesis", publisher="ENS", year=" (2001)"),
+                         "J. Doe, On kernels, Ph.D. Thesis, ENS, 2001.")
+        self.assertEqual(self.entry("report", author="J. Roe", title="Report", type="Technical report", number="42", publisher="MIT",
+                                    year=" (2002)"), "J. Roe, Report, Technical report 42, MIT, 2002.")
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
 class GraphDeselect(unittest.TestCase):
     """Graphe des dépendances : un clic à côté des énoncés revient au graphe sans énoncé choisi."""
 
