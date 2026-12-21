@@ -518,6 +518,11 @@ class EndNotes(Setup):
             self.assertNotIn("Notes de relecture", archive.read("my draft (annoté)/main.tex").decode("utf-8"))
         self.assertEqual(self.client.get(f"/api/papers/{pid}/tex-annotated?mode=todo&endnotes=2").status_code, 400)
 
+    def test_item_starting_with_a_bracket(self):
+        lines = texexport.long_tex("- [0,1) x\n- [ ] check\n\n1. [BBS08] does it", set())
+        self.assertEqual([l for l in lines if l.startswith("\\item")],
+                         ["\\item{} [0,1) x", "\\item{} [ ] check", "\\item{} [BBS08] does it"])
+
     def test_threshold_and_markdown(self):
         title = "Passage surligné, page 1"
         self.assertFalse(texexport.is_long(title, "x" * 200, "wide"))
@@ -540,8 +545,8 @@ class EndNotes(Setup):
             "```\ncode {x}\n```\n---\n> quoted", known),
             ["\\textbf{Head}\\par",
              "Text \\textbf{bold} \\emph{it} \\texttt{a\\_b} link $x \\in \\R$ \\$\\textbackslash{}evil\\{y\\}\\$ 50\\%.\\par",
-             "\\begin{itemize}" + texexport.LIST_SPACING, "\\item one more", "\\item two $a$", "\\end{itemize}",
-             "\\begin{enumerate}" + texexport.LIST_SPACING, "\\item first", "\\item second", "\\end{enumerate}",
+             "\\begin{itemize}" + texexport.LIST_SPACING, "\\item{} one more", "\\item{} two $a$", "\\end{itemize}",
+             "\\begin{enumerate}" + texexport.LIST_SPACING, "\\item{} first", "\\item{} second", "\\end{enumerate}",
              "\\[\\frac{1}{2}\\]\\par", "\\textbackslash{}[ \\textbackslash{}badone \\textbackslash{}]\\par",
              "{\\ttfamily\\noindent code \\{x\\}\\par}", "\\medskip", "quoted\\par"])
         # début coupé entre deux mots
@@ -1832,7 +1837,7 @@ class Compiled(Setup):
         self.assertIn(letters("Claude (proposé, non vérifié)"), letters(margin))
         # texte entier : paragraphes, liste, gras, formule sûre gardée, formule inconnue montrée en texte
         self.assertIn("\\begin{itemize}" + texexport.LIST_SPACING + "% [arXivReader]", source)
-        self.assertIn("\\item first item of the list% [arXivReader]", source)
+        self.assertIn("\\item{} first item of the list% [arXivReader]", source)
         self.assertIn("\\[\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}\\]", source)
         self.assertIn("\\textbf{bold words} and $x^2 \\geq 0$ and unsafe \\$\\textbackslash{}foo\\{x\\}\\$", source)
         self.assertIn("\\foo{x}", flat.replace(" ", ""))

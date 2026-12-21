@@ -917,7 +917,8 @@ def long_tex(text, known):
         nonlocal kind
         if kind:
             out.append(f"\\begin{{{kind}}}{LIST_SPACING}")
-            out.extend("\\item " + inline_tex(item, known) for item in items)
+            # {} : un « [ » en tête (« [0,1) », « [ ] ») pris sinon pour l'étiquette de l'\\item
+            out.extend("\\item{} " + inline_tex(item, known) for item in items)
             out.append(f"\\end{{{kind}}}")
             items.clear()
             kind = None
