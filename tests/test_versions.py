@@ -781,6 +781,38 @@ class NotesExport(Base):
         self.assertEqual(notesync.import_files([cleared])["deleted"], 1)  # choix effacé ailleurs : détection rendue
         self.assertIsNone(self.manual())
 
+    def test_import_of_proof_locations_does_not_wait_for_an_update(self):
+        """Article verrouillé (mise à jour en cours) : l'import répond ; la version archivée entre-temps est réanalysée."""
+        self.installed(1)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        exported = self.file(export.paper_markdown(ID, "fr"))
+        library.remove_paper(ID)
+        self.installed(1)
+        started, imported, reports = threading.Event(), threading.Event(), []
+
+        def slow(arxiv_id, version, ar5iv=True):
+            started.set()
+            imported.wait(5)
+            return html(arxiv_id, version)
+
+        def notes():
+            started.wait(5)
+            reports.append(notesync.import_files([exported]))
+            reports.append(library.paper_lock(ID).locked())
+            imported.set()
+        thread = threading.Thread(target=notes)
+        thread.start()
+        with mock.patch.object(library, "fetch_metadata", return_value=metadata(2)), \
+             mock.patch.object(library, "fetch_html", side_effect=slow), mock.patch.object(library, "fetch_source", return_value=None):
+            library.import_paper(ID)
+        thread.join()
+        self.assertEqual((reports[0]["added"], reports[1]), (1, True))  # répondu pendant la mise à jour
+        for _ in range(500):
+            if self.manual(f"{ID}v1"):
+                break
+            time.sleep(0.01)
+        self.assertEqual((self.manual(f"{ID}v1"), self.manual()), ("admitted", None))
+
     def test_proof_location_applied_to_a_version_downloaded_for_the_notes(self):
         self.installed(1)
         annotations.set_proof(ID, "S1.Thm1", "admitted")

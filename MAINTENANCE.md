@@ -1153,7 +1153,7 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   latest sound copy back (`recovery.json` says what happened, shown in Settings). The copy is written and synced as
   `arxivreader.db.restoring` before the damaged file is moved: a failed copy leaves it in place for the next start, and a
   start interrupted between the two renames puts the ready copy in place. A busy or unreadable database (rights,
-  disk) raises instead and is never moved. A database whose `PRAGMA user_version` is above `safety.DB_VERSION` is refused
+  disk) raises instead and is never moved; so does a damaged one when no copy is sound but one could not be read. A database whose `PRAGMA user_version` is above `safety.DB_VERSION` is refused
   (`NewerLibrary`), never downgraded: raise `DB_VERSION` when a release changes the schema in a way the previous code
   could not read. Every `sqlite3.connect` of the code is `connect(timeout=30)` (`db.connect`, `safety.BUSY_TIMEOUT`): a
   writer waits for another (the `VACUUM` of the pruning) instead of failing with "database is locked"; `feedprune.prune`
@@ -1181,7 +1181,7 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   duplicates once and creates the unique partial indexes `annotations_single` and `annotations_general`: a new kind of
   annotation that must exist once per statement has to be excluded from, or added to, those indexes. A proof location set
   or cleared by an import is only seen once the structure is analysed again: `latexml.reanalyze_shown` (shared with the
-  proofs routes) for a paper already there, `library._apply_proofs` after a download that ends later.
+  proofs routes) for a paper already there (in a thread if an update holds its `paper_lock`), `library._apply_proofs` after a download that ends later.
 - **Reading position** (`papers.position`, 200 characters): `id`, `id@pixels` or `pdf:page:top`
   (`position.js`). An old app reads the PDF form as an unknown id and ignores it; keep the forms prefix-compatible. The
   history of jumps (`trail.js`) stores anchors (element and offset, or PDF page and height), never raw pixels, since the layout changes with the

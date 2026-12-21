@@ -382,8 +382,26 @@ def _import_paper(payload, report, images=None):
 def _refresh_proofs(paper_id):
     """Emplacements de preuve importés : structure affichée refaite (article pas encore là : son import les lira)."""
     paper = db.get_paper(paper_id)
+    if not paper or paper.get("source") == library.PENDING:
+        return
+    if library.paper_lock(paper_id).locked():  # mise à jour ou réparation en cours (des minutes) : la requête n'attend pas
+        threading.Thread(target=_refresh_later, args=(paper,), daemon=True).start()
+    else:
+        _refresh_now(paper)
+
+
+def _refresh_later(paper):
+    with library.paper_lock(paper["id"]):
+        pass
+    # version archivée entre-temps par la mise à jour : ses emplacements de preuve l'ont suivie
+    paper = db.get_paper(library.archive_key(paper["id"], paper["version"])) or db.get_paper(paper["id"])
+    if paper:
+        _refresh_now(paper)
+
+
+def _refresh_now(paper):
     try:
-        if paper and paper.get("source") != library.PENDING and (structure := library.load_structure(paper_id)):
+        if structure := library.load_structure(paper["id"]):
             latexml.reanalyze_shown(paper, structure)
     except Exception as error:  # notes importées : seul l'affichage attendra
-        log.warning("emplacements de preuve de %s non appliqués : %s", paper_id, error)
+        log.warning("emplacements de preuve de %s non appliqués : %s", paper["id"], error)
