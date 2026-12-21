@@ -1517,6 +1517,20 @@ class PreviousVersion(unittest.TestCase):
         self.assertEqual(prompt.replace(previous, "").replace(listing, "").replace(instruction, ai.TASK_PROMPTS["ask"]), normal)
 
 
+class StripProposals(unittest.TestCase):
+    """Bloc ```annotations``` retiré d'une réponse reprise (historique, export) : fermé comme dans la page."""
+
+    def test_fence_inside_a_note(self):
+        note = '[{"quote": "x", "note": "```python\\nx\\n```"}]'
+        self.assertEqual(ai._strip_proposals(f"A\n```annotations\n{note}\n```\nB"), "A\n\nB")
+        self.assertEqual(ai._strip_proposals('A\n```annotations\n[{"quote": "x"}]```\nB'), "A\n\nB")
+        self.assertEqual(ai._strip_proposals('A\n```annotations\n[{"quote": "x'), "A\n")
+        self.assertEqual(ai._strip_proposals("A\n```annot"), "A\n```annot")
+
+    def test_system_asks_for_doubled_backslashes(self):
+        self.assertIn('write "$\\\\frac{a}{b}$"', ai.SYSTEM.format(language="English"))
+
+
 class OtherVersion(unittest.TestCase):
     """Question sur une autre version : son texte est joint, téléchargé au besoin ; les autres questions ne changent pas."""
 

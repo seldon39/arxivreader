@@ -182,7 +182,8 @@ sheet), for instance a link they see with their own work:
 labels and references as in the paper>"}}
 Colours: yellow = key idea or step, green = hypothesis or definition being used, blue = use of an earlier result or \
 reference, pink = gap, error or point to check. Quotes must be exact and specific enough to occur only once; never \
-paraphrase inside "quote". Do not output this block unless annotations are wanted.
+paraphrase inside "quote". Do not output this block unless annotations are wanted. In the JSON strings every backslash \
+is doubled (write "$\\\\frac{{a}}{{b}}$").
 
 Write in {language}."""
 
@@ -1988,7 +1989,8 @@ def _marker_words(answer, exchange, language="fr"):
 
 def _strip_proposals(answer):
     """Bloc ```annotations``` (propositions d'annotations pour l'application) : retiré."""
-    return re.sub(r"```annotations[\s\S]*?(```|$)", "", answer)
+    # fermé comme dans la page (ai.js, parseProposals) : ``` en début de ligne ou après le « ] » final ; une note peut en contenir
+    return re.sub(r"```annotations[^\n`]*(?:\n[\s\S]*?(?:^[ \t]*```|(?<=\])[ \t]*```(?=[ \t]*$)|\Z)|\Z)", "", answer, flags=re.M)
 
 
 # ---------- Appel à Claude ----------

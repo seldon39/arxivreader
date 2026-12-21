@@ -1402,8 +1402,9 @@ export class Assistant {
       if (exchange.status === "error" || exchange.error) {
         parts.push(h("div", { class: "notice small" }, t(ERROR_KEYS[exchange.errorCode] || "ai.error.other", { message: exchange.error || "" })));
       }
-      const proposals = parseProposals(exchange.answer || "", { deletions: exchange.task === "ask" }).items;
+      const { items: proposals, unreadable } = parseProposals(exchange.answer || "", { deletions: exchange.task === "ask" });
       if (proposals.length && exchange.status === "done") parts.push(this.proposalBox(exchange, proposals));
+      if (unreadable && exchange.status === "done") parts.push(h("div", { class: "notice small" }, t("ai.proposals.unreadable")));
       parts.push(this.answerActions(exchange, { reply, document }));
     }
     return h("div", { class: `ai-reply status-${exchange.status}${document ? " document" : ""}` }, ...parts);
@@ -1827,25 +1828,42 @@ export class Assistant {
   }
 }
 
+// Barres obliques de LaTeX laissées simples dans le JSON (\mathbb : illisible ; \frac, \to : lus comme des caractères
+// de contrôle) : doublées seulement sans doute possible. \n, \t et \r ne le sont que devant une commande connue
+// (« un\nPuis » reste un retour à la ligne) ; les barres déjà doublées sont laissées
+function repairLatex(json) {
+  const command = /^(?:t(?:o|op|au|heta|imes|ilde|frac|ext\w*|riangle\w*)|r(?:ho|ight\w*|angle|ceil|floor|times|m)|n(?:abla|u|e|eq|eg|ot|otin|i|mid))$/;
+  return json.replace(/\\(\\|"|\/|u[0-9a-fA-F]{4}|[a-zA-Z]+|[\s\S])/g, (found, next) => {
+    if (/^(?:[\\"/]|u[0-9a-fA-F]{4}|[bfnrt])$/.test(next)) return found;
+    return /^[nrt]/.test(next) && !command.test(next) ? found : `\\${found}`;
+  });
+}
+
 // Réponse de Claude : texte, et propositions d'annotations (bloc ```annotations``` en JSON, retiré du texte).
 // Pendant l'écriture, le bloc commencé est simplement masqué.
 // Une suppression (`delete`) n'est reçue que d'un échange « ask » : seul celui dont la question la demande reçoit les numéros
 // des annotations ; ailleurs elle ne peut venir que d'un texte de l'article ou d'une invention du modèle.
+// `unreadable` : bloc resté ouvert, ou JSON illisible (à signaler une fois la réponse finie).
 function parseProposals(answer, { deletions = false } = {}) {
-  const match = answer.match(/```annotations[^\n]*\n([\s\S]*?)(```|$)/);
-  if (!match) return { text: answer, items: [] };
-  const text = answer.slice(0, match.index).trimEnd() + answer.slice(match.index + match[0].length);
-  if (match[2] !== "```") return { text, items: [] };
-  try {
-    const items = JSON.parse(match[1]);
-    // note épinglée : seulement avec sa note ; suppression : un numéro d'annotation
-    // ajout à la note générale : un texte non vide
-    return { text, items: Array.isArray(items) ? items.filter((item) => item && ((item.quote && (!item.pin || item.note)) || (item.statement && item.note)
-      || (typeof item.general === "string" && item.general.trim())
-      || (deletions && item.delete != null && /^\d+$/.test(String(item.delete))))) : [] };
-  } catch {
-    return { text, items: [] };
+  const open = answer.match(/```annotations[^\n]*\n/);
+  if (!open) return { text: answer, items: [] };
+  const start = open.index + open[0].length;
+  const read = (end) => { try { return JSON.parse(repairLatex(answer.slice(start, end))); } catch { return undefined; } };
+  // fermeture : les premiers ``` après un JSON lisible (une note peut en contenir), sinon les premiers en début de ligne
+  let end = answer.indexOf("```", start);
+  let items;
+  while (end >= 0 && (items = read(end)) === undefined) end = answer.indexOf("```", end + 1);
+  if (end < 0) {
+    const line = answer.slice(start).match(/^[ \t]*```/m);
+    if (line) end = start + line.index + line[0].length - 3;
   }
+  const text = answer.slice(0, open.index).trimEnd() + (end < 0 ? "" : answer.slice(end + 3));
+  if (!Array.isArray(items)) return { text, items: [], unreadable: end < 0 || answer.slice(start, end).trim() !== "" };
+  // note épinglée : seulement avec sa note ; suppression : un numéro d'annotation
+  // ajout à la note générale : un texte non vide
+  return { text, items: items.filter((item) => item && ((item.quote && (!item.pin || item.note)) || (item.statement && item.note)
+    || (typeof item.general === "string" && item.general.trim())
+    || (deletions && item.delete != null && /^\d+$/.test(String(item.delete))))) };
 }
 
 const currentModel = () => modelFor(settings);

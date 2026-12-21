@@ -17,12 +17,45 @@ class Proposals(unittest.TestCase):
     ANSWER = 'Voici.\\n```annotations\\n[{\\"delete\\": 3}, {\\"quote\\": \\"x\\"}]\\n```'
 
     def parse(self, options=""):
-        return jsfunction.run("ai.js", "parseProposals", f'parseProposals("{self.ANSWER}"{options}).items')
+        source = "\n".join(jsfunction.source_of("ai.js", name) for name in ("repairLatex", "parseProposals"))
+        return node(f'{source}\nconsole.log(JSON.stringify(parseProposals("{self.ANSWER}"{options}).items));')
 
     def test_deletion_only_for_an_ask_exchange(self):
         self.assertEqual(self.parse(), [{"quote": "x"}])
         self.assertEqual(self.parse(", {deletions: false}"), [{"quote": "x"}])
         self.assertEqual(self.parse(", {deletions: true}"), [{"delete": 3}, {"quote": "x"}])
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class ImperfectProposals(unittest.TestCase):
+    """Propositions au JSON imparfait : barres LaTeX simples réparées, ``` dans une note, bloc illisible signalé."""
+
+    def parse(self, answers):
+        source = "\n".join(jsfunction.source_of("ai.js", name) for name in ("repairLatex", "parseProposals"))
+        return node_stdin(f"{source}\nconsole.log(JSON.stringify({json.dumps(answers)}.map((a) => parseProposals(a))));")
+
+    def block(self, note, after=""):
+        return 'Voici.\n```annotations\n[{"quote": "x", "note": "' + note + '"}]\n```' + after
+
+    def test_latex_backslashes(self):
+        cases = {  # note telle que le modèle l'écrit → note lue
+            r"on $\mathbb{C}^n$": r"on $\mathbb{C}^n$",
+            r"$\frac{a}{b} \to 0$, $\beta \neq \nabla$, $\text{x} \rho$": r"$\frac{a}{b} \to 0$, $\beta \neq \nabla$, $\text{x} \rho$",
+            r"$\\frac{1}{2} \\to$": r"$\frac{1}{2} \to$",          # déjà doublées
+            r"one\nThen\n\nnot: a \"b\" é": "one\nThen\n\nnot: a \"b\" é",  # vrais échappements
+        }
+        result = self.parse([self.block(note) for note in cases])
+        self.assertEqual([r["items"][0]["note"] for r in result], list(cases.values()))
+
+    def test_fence_in_a_note_and_unreadable_block(self):
+        fenced, inline, broken, open_, empty = self.parse([
+            self.block(r"```python\nx\n```", "\nFin."), 'A\n```annotations\n[{"quote": "x"}]``` B',
+            "A\n```annotations\n[{,}]\n```\nB", 'A\n```annotations\n[{"quote": "x', "A\n```annotations\n```\nB"])
+        self.assertEqual(fenced, {"text": "Voici.\nFin.", "items": [{"quote": "x", "note": "```python\nx\n```"}]})
+        self.assertEqual(inline, {"text": "A B", "items": [{"quote": "x"}]})
+        self.assertEqual(broken, {"text": "A\nB", "items": [], "unreadable": True})
+        self.assertEqual(open_, {"text": "A", "items": [], "unreadable": True})
+        self.assertEqual(empty, {"text": "A\nB", "items": [], "unreadable": False})
 
 
 @unittest.skipUnless(shutil.which("node"), "Node absent")
@@ -35,6 +68,7 @@ class LiveAnswerTail(unittest.TestCase):
             "const h = (tag, attrs) => ({ tag, attrs, innerHTML: '', before(node) { shown.push(node.innerHTML); } });",
             "const shown = [], markdownToHtml = (text) => text, addCopyButtons = () => {}, typesetTex = () => {};",
             "const CONTINUED = /^[ \\t]{2,}\\S/;",
+            jsfunction.source_of("ai.js", "repairLatex"),
             jsfunction.source_of("ai.js", "parseProposals"), jsfunction.source_of("ai.js", "splitBlocks"),
             jsfunction.lines_of("ai.js", "class LiveAnswer", "}"),
             "const live = new LiveAnswer({ append() {} }, null);",
