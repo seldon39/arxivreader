@@ -144,6 +144,42 @@ class AlgorithmNumbers(unittest.TestCase):
         self.assertEqual(declarations(LATEXML_CSS, ".ltx_framed_topbottom").get("border-width"), "1px 0")
 
 @unittest.skipUnless(shutil.which("node"), "Node absent")
+class FigureRepairReload(unittest.TestCase):
+    """Image absente : l'article est rechargé une fois après la réparation, pas sans fin quand l'image manque toujours."""
+
+    def reloads(self):
+        code = """
+let reloads = 0, timers = [];
+const setTimeout = (run) => timers.push(run);
+const dispatchEvent = () => { reloads += 1; };
+class HashChangeEvent {}
+const api = { figures: async () => ({ missing: 0, repairing: false }) };
+%s
+function page() {  // une ouverture de l'article, dont une image échoue
+  let fail;
+  const reader = { paper: { id: "tex-1" }, content: { isConnected: true, addEventListener: (type, run) => { fail = run; } } };
+  (function () {
+%s
+  }).call(reader);
+  fail({ target: { tagName: "IMG", getAttribute: () => "/api/papers/tex-1/html/assets/x.png" } });
+}
+(async () => {
+  for (let load = 0; load < 4; load++) {
+    page();
+    while (timers.length) await timers.shift()();
+  }
+  console.log(JSON.stringify(reloads));
+})();
+""" % (jsfunction.lines_of("reader.js", "const figureReloads", "const figureReloads")
+       if "const figureReloads" in (ROOT / "static/js/reader.js").read_text(encoding="utf-8") else "",
+       jsfunction.lines_of("reader.js", "      let watching = false;", "      }, true);"))
+        return json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+
+    def test_one_reload_per_paper(self):
+        self.assertEqual(self.reloads(), 1)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
 class GraphDeselect(unittest.TestCase):
     """Graphe des dépendances : un clic à côté des énoncés revient au graphe sans énoncé choisi."""
 

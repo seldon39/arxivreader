@@ -36,6 +36,7 @@ const PICKABLE = [".ltx_para", ".ltx_theorem", ".ltx_proof", ".ltx_equation", ".
   .map((c) => `${c}[id]`).join(", ");
 const MEDIUM = 900;
 const AI_PANEL_W = 420; // largeur par défaut du panneau dans l'onglet IA (réponses plus lisibles), sans largeur choisie
+const figureReloads = new Set(); // articles déjà rechargés après réparation de figures : une fois, sinon sans fin
 
 // `at` : énoncé ou paragraphe à afficher à l'ouverture (« #/paper/<id>/<identifiant> », renvoi depuis un autre article,
 // résultat d'une recherche dans le texte)
@@ -669,7 +670,10 @@ class Reader {
         const check = async () => {
           if (!this.content.isConnected || Date.now() - started > 180000) return;
           const state = await api.figures(this.paper.id).catch(() => null);
-          if (state && !state.repairing && state.missing === 0) { dispatchEvent(new HashChangeEvent("hashchange")); return; }
+          if (state && !state.repairing && state.missing === 0) {
+            if (!figureReloads.has(this.paper.id)) { figureReloads.add(this.paper.id); dispatchEvent(new HashChangeEvent("hashchange")); }
+            return;
+          }
           setTimeout(check, 4000);
         };
         setTimeout(check, 3000);
@@ -933,6 +937,8 @@ class Reader {
       rest.forEach((picture) => picture.remove());
       first.replaceWith(this.pictureNotice());
     }
+    // figure que LaTeXML n'a pas produite (version HTML β) : même avertissement
+    this.content.querySelectorAll(".arx-figure-missing").forEach((figure) => figure.replaceWith(this.pictureNotice()));
     // corps du document (option 11pt, 12pt de \documentclass) : référence de la taille des figures
     const size = (this.structure?.tex?.options || []).map((option) => option.match(/^(\d+(?:\.\d+)?)pt$/)).find(Boolean);
     sizeToText(this.content, size ? parseFloat(size[1]) : 10);

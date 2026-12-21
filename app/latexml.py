@@ -741,10 +741,14 @@ def _store(pid, html, out):
     staging = Path(tempfile.mkdtemp(dir=paper_dir(pid), prefix=".html."))
     try:
         (staging / "assets").mkdir()
+        missing = set()
         for local, remote in assets:  # images de la sortie (dossier de LaTeXML), copiées sous leur nom local
             source = out / remote[len(BASE):] if remote.startswith(BASE) else None
             if source and source.is_file() and source.resolve().is_relative_to(out.resolve()):
                 shutil.copyfile(source, staging / "assets" / local)
+            else:
+                missing.add("assets/" + local)
+        mark_missing_figures(fragment, missing)
         (staging / "content.html").write_text(str(fragment), encoding="utf-8")
         (staging / "structure.json").write_text(json.dumps(structure, ensure_ascii=False), encoding="utf-8")
         if folder.exists():  # state.json précédent gardé jusqu'au nouveau
@@ -756,6 +760,17 @@ def _store(pid, html, out):
             item.replace(folder / item.name)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+def mark_missing_figures(fragment, missing):
+    """Image que LaTeXML n'a pas produite (EPS sans ImageMagick, fichier absent) : une mention à sa place, remplacée par
+    l'avertissement du lecteur. Gardée, elle serait demandée au serveur, qui ne peut pas la retrouver."""
+    for image in fragment.find_all("img", src=lambda src: src in missing):
+        note = fragment.new_tag("span", attrs={"class": "arx-figure-missing"})
+        if image.get("id"):
+            note["id"] = image["id"]
+        note.string = "[figure not converted]"
+        image.replace_with(note)
 
 
 def add_viewboxes(fragment):

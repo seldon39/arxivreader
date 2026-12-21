@@ -424,7 +424,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   PDF figures (Image::Magick absent: `ltx_missing_image`) converted to PNG before LaTeXML (`_raster_figures`: sips,
   otherwise TeX's Ghostscript; width of the original figure; real PDFs only (`%PDF-`: no PostScript for
   Ghostscript), in the document's folder, 2400 px and 180 s at most in total, `page=` respected), images reduced to a few pixels by a length
-  unknown to LaTeXML (`fix_tiny_images`). Empty bibliography (the `.bib` reread with the preamble: pdfx, CJK… stop
+  unknown to LaTeXML (`fix_tiny_images`). An image LaTeXML did not produce (EPS without ImageMagick, absent file) is
+  replaced by a mention (`mark_missing_figures`, `arx-figure-missing`) that the reader turns into its "not converted"
+  notice: it is never requested from the server. Empty bibliography (the `.bib` reread with the preamble: pdfx, CJK… stop
   LaTeXML): second conversion from a `.bbl` (`_lost_bibliography`, `_bbl`: compilation or BibTeX on the
   citations; biblatex `.bbl` changed to thebibliography, `_biblatex_bibliography`: done before the first conversion when the
   source loads biblatex, which LaTeXML does not know, so as not to convert a book twice).
@@ -1134,7 +1136,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 - Figures: the import keeps the original address of each image (`assets.json`); when a paper is opened,
   the missing ones are requested again (`library.repair_assets`, through these addresses, otherwise through a new import that
   may rename the files), and the reader follows the repair (`/api/papers/{id}/figures`) and then reloads
-  the paper. An image that does not arrive leaves a line in `server.log`. A repair by new import (`_reimport_installed`)
+  the paper (once per paper until the page is reloaded, `figureReloads`: an image that stays broken would otherwise
+  reload it without end). An image that does not arrive leaves a line in `server.log`. A repair by new import (`_reimport_installed`)
   passes the installed source (`_import(…, same_source)`): if the new text comes from another source, nothing is replaced
   and the paper goes into `_repair_refused` (in memory: not retried before a restart); images missing from the new import
   are copied from the old `assets/`. An ar5iv paper is re-imported only if its installed version is the latest (ar5iv serves
