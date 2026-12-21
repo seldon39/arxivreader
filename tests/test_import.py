@@ -385,6 +385,37 @@ class NoLongRequests(unittest.TestCase):
             self.assertEqual(arxiv.patient_get(client, "https://export.arxiv.org/api/query").status_code, 200)
         self.assertEqual(client.get.call_args.kwargs["timeout"], 120)
 
+    def test_every_api_request_shares_one_pacing(self):
+        """Auteurs suivis, texte collé, fiches : tous passent par le même rythme (3 s entre deux requêtes à l'API)."""
+        from unittest import mock
+        from app import arxiv, feed, profile
+
+        class Clock:
+            now = 1000.0
+
+            def monotonic(self):
+                return self.now
+
+            def sleep(self, seconds):
+                self.now += seconds
+        clock, sent = Clock(), []
+
+        def get(*args, **kwargs):
+            sent.append(clock.now)
+            return mock.Mock(status_code=200, text='<feed xmlns="http://www.w3.org/2005/Atom"/>')
+        client = mock.MagicMock()
+        client.__enter__.return_value.get.side_effect = get
+        with mock.patch.object(arxiv, "time", clock), mock.patch.object(arxiv, "_refused_until", 0.0), \
+             mock.patch.object(profile, "list_items", return_value=[{"kind": "author", "label": "Xiaonan Ma"}]), \
+             mock.patch.object(profile.httpx, "Client", return_value=client), mock.patch.object(feed, "_client", return_value=client), \
+             mock.patch.object(arxiv, "_client", return_value=client), mock.patch.object(feed.db, "connect"):
+            profile.followed_author_papers(["math.DG"])
+            feed.lookup_ids("arXiv:2601.00001")
+            profile.followed_author_papers(["math.DG"])
+            arxiv.fetch_titles(["2601.00001"])
+        self.assertEqual(len(sent), 4)
+        self.assertTrue(all(b - a >= 3 for a, b in zip(sent, sent[1:])), sent)
+
     def test_arxiv_refusal_fails_fast(self):
         """« Rate exceeded » sans Retry-After : pas d'essais, et pas de requête pendant la pause qui suit."""
         import httpx
@@ -393,7 +424,8 @@ class NoLongRequests(unittest.TestCase):
         refused = httpx.Response(429, text="Rate exceeded.")
         client = mock.Mock()
         client.get.return_value = refused
-        with mock.patch.object(arxiv, "_refused_until", 0.0), mock.patch.object(arxiv.time, "sleep") as slept:
+        with mock.patch.object(arxiv, "_refused_until", 0.0), mock.patch.object(arxiv, "_api_last", 0.0), \
+             mock.patch.object(arxiv.time, "sleep") as slept:
             with self.assertRaises(arxiv.ArxivRateLimited):
                 arxiv.api_get(client, {"id_list": "0806.2370"})
             with self.assertRaises(httpx.HTTPError):  # aussi une erreur httpx, pour les appels qui n'attendent qu'elles

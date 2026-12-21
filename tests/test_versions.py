@@ -913,9 +913,9 @@ class NewVersions(Base):
         <entry><id>http://arxiv.org/abs/math/0601001v2</id><title>B</title><updated>2026-11-02T00:00:00Z</updated><published>2006-01-01T00:00:00Z</published><summary>s</summary></entry></feed>"""
         reply = mock.Mock(text=answer)
         ids = [f"2401.{n:05d}" for n in range(150)]
-        with mock.patch.object(arxiv, "_paced", side_effect=lambda ask: reply) as paced, mock.patch.object(arxiv, "_client"):
+        with mock.patch.object(arxiv, "api_get", return_value=reply) as asked, mock.patch.object(arxiv, "_client"):
             found = arxiv.fetch_latest(ids)
-        self.assertEqual(paced.call_count, 2)
+        self.assertEqual(asked.call_count, 2)
         self.assertEqual((found[ID].version, found["math/0601001"].version, found[ID].updated), (3, 2, "2026-11-01T00:00:00Z"))
 
     def test_route_and_settings(self):

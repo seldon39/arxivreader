@@ -51,20 +51,6 @@ class SearchError(ValueError):
     pass
 
 
-# arXiv demande au plus une requête toutes les 3 secondes : les recherches rapprochées attendent leur tour
-_lock = threading.Lock()
-_last = 0.0
-
-
-def _wait_turn():
-    global _last
-    with _lock:
-        delay = _last + 3 - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
-        _last = time.monotonic()
-
-
 def normalize_category(category):
     """« math.ag » → « math.AG » (sous-catégories de deux lettres en majuscules) ; None si ce n'est pas une
     catégorie (une archive seule, « math », ne donne aucun résultat sur arXiv)."""
@@ -223,7 +209,6 @@ def _fetch(expression, ids, sort, start, count):
         params["search_query"] = expression
     if ids:
         params["id_list"] = ",".join(ids[:50])
-    _wait_turn()
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True) as client:
         response = api_get(client, params)  # lente : second essai patient ; refus d'arXiv : ArxivRateLimited aussitôt
     if response.status_code == 400:  # requête refusée par arXiv (syntaxe) : erreur de l'utilisateur, pas du réseau

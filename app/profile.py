@@ -233,7 +233,6 @@ def prefill(owner, api_key=None):
         if _initials_only(label):  # « X. Ma » : prénom complet retrouvé sur arXiv si possible
             colleagues = {k for k, c in cited_authors.items() if c >= 2 and k != key}
             label = complete_author_name(label, categories, colleagues) or label
-            time.sleep(3.1)
         add_item("author", label, source="suggested")
         if sum(1 for i in list_items() if i["kind"] == "author") >= 12:
             break
@@ -330,7 +329,7 @@ def followed_author_papers(categories, per_author=30, days=60, stop=None):
     """Articles récents des auteurs suivis (toutes catégories).
 
     L'API arXiv cherche « au:Marinescu_G » à l'identique (« G. Marinescu » seulement) : on demande
-    donc le nom de famille seul, un auteur à la fois (3 s entre deux requêtes, comme le demande arXiv),
+    donc le nom de famille seul, un auteur à la fois (au rythme d'api_get, commun à toute l'application),
     puis on filtre l'initiale du prénom et, pour un auteur connu seulement par son initiale, les
     catégories (les homonymes sont fréquents hors des mathématiques). Un nom complet suivi (« Lei Wang ») retient
     aussi la forme à initiale (« L. Wang », relevance.same_person) ; dans tous les cas l'article doit être du même
@@ -342,14 +341,12 @@ def followed_author_papers(categories, per_author=30, days=60, stop=None):
     since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days * 86400))
     papers = {}
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=40) as client:
-        for index, author in enumerate(authors):
+        for author in authors:
             if stop is not None and stop.is_set():
                 break
             surname = _surname(author)
             if not surname:
                 continue
-            if index:
-                time.sleep(3.1)
             try:
                 response = api_get(client, {
                     "search_query": f"au:{surname}", "sortBy": "submittedDate", "sortOrder": "descending",

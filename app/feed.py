@@ -81,8 +81,6 @@ def repair_abstracts(batch=50):
     repaired = 0
     with _client() as client:
         for start in range(0, len(ids), batch):
-            if start:
-                time.sleep(3)  # arXiv : une requête toutes les 3 s au plus
             chunk = ids[start:start + batch]
             response = api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)})
             response.raise_for_status()
@@ -666,8 +664,6 @@ def lookup_ids(text, limit=200):
                     "primary_category": primary.get("term") if primary is not None else "",
                     "published": (entry.findtext(f"{ATOM}published") or "")[:10],
                 }
-            if start + 50 < len(ids):
-                time.sleep(3)
     with db.connect() as connection:
         library = {r["arxiv_id"]: r["id"] for r in connection.execute("SELECT id, arxiv_id FROM papers WHERE in_library = 1")}
     papers = [dict(found[i], libraryId=library.get(i)) for i in ids if i in found]

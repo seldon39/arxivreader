@@ -118,6 +118,11 @@ def with_retry(send, retry_on=(429, 503), delays=(3, 6, 9), sleep=None):
 
 
 API = "https://export.arxiv.org/api/query"
+# arXiv demande au plus une requête toutes les 3 s, une à la fois : toutes les requêtes à l'API (fiches, recherche,
+# auteurs suivis, texte collé…) prennent leur tour ici, dans api_get
+API_PAUSE = 3
+_api_lock = threading.Lock()
+_api_last = 0.0
 # après un refus de l'API, les appels suivants échouent sans requête pendant ce temps (s) : chaque nouvelle requête
 # repousserait la fin de la limite
 REFUSAL_PAUSE = 300
@@ -133,13 +138,22 @@ def api_get(client, params):
     Retry-After) lève ArxivRateLimited aussitôt, et les appels des REFUSAL_PAUSE secondes suivantes aussi, sans
     requête. Un 429 avec Retry-After, un 503, un délai dépassé gardent les essais de patient_get."""
     def send(**extra):
-        global _refused_until
+        global _refused_until, _api_last
         if time.monotonic() < _refused_until:
             raise ArxivRateLimited()
-        response = client.get(API, params=params, **extra)
-        if _refused(response):
-            _refused_until = time.monotonic() + REFUSAL_PAUSE
-            raise ArxivRateLimited()
+        with _api_lock:  # un tour par essai : l'attente entre deux essais ne retient pas les autres requêtes
+            if time.monotonic() < _refused_until:  # refus reçu pendant l'attente du tour
+                raise ArxivRateLimited()
+            delay = _api_last + API_PAUSE - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            try:
+                response = client.get(API, params=params, **extra)
+            finally:
+                _api_last = time.monotonic()
+            if _refused(response):
+                _refused_until = time.monotonic() + REFUSAL_PAUSE
+                raise ArxivRateLimited()
         return response
     try:
         return with_retry(send)
@@ -163,27 +177,12 @@ def _text(node, path):
     return " ".join(found.text.split()) if found is not None and found.text else ""
 
 
-_api_lock = threading.Lock()
-_api_last = 0.0
-
-
-def _paced(send):
-    """Requête à l'API d'arXiv au moins 3 s après la précédente (fiches, titres : arXiv le demande)."""
-    global _api_last
-    with _api_lock:
-        time.sleep(max(0.0, _api_last + 3 - time.monotonic()))
-        try:
-            return send()
-        finally:
-            _api_last = time.monotonic()
-
-
 def fetch_metadata(arxiv_id, fallback=True):
-    # arXiv demande au plus une requête toutes les 3 s : nouvelle tentative si elle répond 503 (ou 429 avec délai)
+    # nouvelle tentative si arXiv répond 503 (ou 429 avec délai)
     # `fallback` : sans lui, un refus de l'API passe (./arxivreader check vérifie l'API elle-même)
     with _client() as client:
         try:
-            response = _paced(lambda: api_get(client, {"id_list": arxiv_id}))
+            response = api_get(client, {"id_list": arxiv_id})
         except ArxivRateLimited:
             if not fallback:
                 raise
@@ -279,7 +278,7 @@ def fetch_latest(arxiv_ids):
     with _client() as client:
         for start in range(0, len(ids), 100):
             chunk = ids[start:start + 100]
-            response = _paced(lambda: api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)}))
+            response = api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)})
             response.raise_for_status()
             for entry in ET.fromstring(response.text).findall(f"{ATOM}entry"):
                 key = re.search(r"abs/(.+?)(?:v\d+)?$", _text(entry, f"{ATOM}id"))
@@ -295,7 +294,7 @@ def fetch_titles(arxiv_ids):
     with _client() as client:
         for start in range(0, len(ids), 100):
             chunk = ids[start:start + 100]
-            response = _paced(lambda: api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)}))
+            response = api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)})
             response.raise_for_status()
             for entry in ET.fromstring(response.text).findall(f"{ATOM}entry"):
                 key = re.search(r"abs/(.+?)(?:v\d+)?$", _text(entry, f"{ATOM}id"))
