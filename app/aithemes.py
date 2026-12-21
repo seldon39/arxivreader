@@ -211,11 +211,10 @@ def stored(arxiv_id, graph):
     return {"themes": found, "rank": rank, "model": row["model"], "createdAt": row["created_at"], "language": row["language"]}
 
 
-async def generate(arxiv_id, graph, model, language, cancelled=None, current=None):
-    """Demande à l'assistant, valide sa réponse et la garde. `cancelled` : coroutine qui dit si la page a renoncé ;
-    elle est consultée chaque seconde, même quand l'assistant ne dit encore rien (réflexion, modèle local lent) : la
-    demande est alors arrêtée (le programme de l'assistant avec elle) et rien n'est gardé (None). Au-delà de TIMEOUT,
-    abandon. `current` : fonction qui rend la date de construction du graphe gardé maintenant ; reconstruit pendant
+async def generate(arxiv_id, graph, model, language, current=None):
+    """Demande à l'assistant, valide sa réponse et la garde. Tâche annulée (page partie), même quand l'assistant ne
+    dit encore rien (réflexion, modèle local lent) : la demande est arrêtée (le programme de l'assistant avec elle) et
+    rien n'est gardé. Au-delà de TIMEOUT, abandon. `current` : fonction qui rend la date de construction du graphe gardé maintenant ; reconstruit pendant
     la demande, la réponse (faite pour l'ancien) n'est pas gardée (erreur « stale-graph »)."""
     if not graph.get("builtAt") or not graph.get("nodes"):
         raise ai.AIError("No kept graph", "no-graph")
@@ -228,8 +227,6 @@ async def generate(arxiv_id, graph, model, language, cancelled=None, current=Non
     started = time.monotonic()
     try:
         while not (await asyncio.wait({task}, timeout=WATCH))[0]:
-            if cancelled is not None and await cancelled():
-                return None
             if time.monotonic() - started > TIMEOUT:
                 raise ai.AIError("The assistant did not answer in time", "timeout")
         text = task.result()
@@ -237,8 +234,6 @@ async def generate(arxiv_id, graph, model, language, cancelled=None, current=Non
         if not task.done():
             task.cancel()  # ferme le flux : le programme de l'assistant est arrêté (providers._run)
             await asyncio.gather(task, return_exceptions=True)
-    if cancelled is not None and await cancelled():
-        return None  # réponse arrivée, mais la page a renoncé entre-temps : rien n'est gardé
     if current is not None and await current() != graph["builtAt"]:
         raise ai.AIError("The graph was rebuilt meanwhile", "stale-graph")
     groups = parse(text, graph["nodes"])

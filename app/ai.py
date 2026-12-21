@@ -1613,7 +1613,7 @@ def build_prompt(paper, structure, task, target=None, quote=None, question=None,
     `extra` : blocs ajoutés avant la consigne, `instruction` : consigne à la place de celle de la tâche (relecture croisée).
     `chapter` : résumé ou relecture d'un seul chapitre d'un livre, ou d'une seule section d'un article (identifiant de
     `parts_of(structure)`) ; pour une section, tout l'article est envoyé.
-    `history` : échanges précédents du fil (thread_history), joints à la place du seul échange `parent`.
+    `history` : échanges précédents du fil (thread_history), joints en mémoire ; `parent` : celui auquel on répond.
     `coverage` : dict (facultatif) rempli de ce que l'assistant lit vraiment du texte (coverage_of) ; pas pour la transcription."""
     if task not in TASKS:
         raise AIError("Unknown task")
@@ -1716,10 +1716,6 @@ def build_prompt(paper, structure, task, target=None, quote=None, question=None,
     if history:
         block, replied = _history_block(history, parent, structure, limit // HISTORY_SHARE)
         parts.append(block)
-    elif parent and history is None:
-        parts.append(f"<previous_exchange>\n<question>{_describe(parent, structure)}</question>\n"
-                     f"<answer>\n{_guard(parent.get('answer'))}\n</answer>\n</previous_exchange>")
-        replied = True
     adapted = _adapting(paper, question, limit - sum(map(len, parts)), history or ([parent] if parent else [])) if task == "ask" and question else ()
     compared = deleting = ()
     if adapted:

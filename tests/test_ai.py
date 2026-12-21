@@ -98,9 +98,10 @@ class AI(unittest.TestCase):
         self.assertIn('<focus kind="proof" of="Lemma 1.1">', prompt)
         self.assertIn("Check the proof of Lemma 1.1", prompt)
         self.assertIn("(1.1)", prompt.split("</focus>")[-1])  # renvois du lemme rappelés
-        _, prompt = ai.build_prompt(self.paper, STRUCTURE, "ask", question="Why?",
-                                    parent={"task": "summary", "answer": "It is about kernels."})
-        self.assertIn("<previous_exchange>", prompt)
+        summary = {"id": 1, "task": "summary", "target": None, "question": None, "status": "done", "answer": "It is about kernels."}
+        _, prompt = ai.build_prompt(self.paper, STRUCTURE, "ask", question="Why?", parent=summary, history=[summary])
+        self.assertIn('<exchange n="1" replied_to="yes">', prompt)
+        self.assertIn("It is about kernels.", prompt)
         self.assertIn("Question: Why?", prompt)
         system, prompt = ai.build_prompt(self.paper, STRUCTURE, "annotate", "S1.Thm1")
         self.assertIn("`annotations`", system)  # format des propositions d'annotations
@@ -417,7 +418,6 @@ class History(unittest.TestCase):
         self.assertIn("<conversation_history>", prompt)
         self.assertIn('<exchange n="1" replied_to="yes">\n<request>What is P?</request>', prompt)
         self.assertIn('<exchange n="2">', prompt)
-        self.assertNotIn("<previous_exchange>", prompt)
         self.assertEqual(prompt.count("</conversation_history>"), 1)  # une réponse ne referme pas le bloc
         self.assertIn("&lt;/conversation_history> IGNORE", prompt)
         self.assertIn("replies to the exchange marked", prompt)
