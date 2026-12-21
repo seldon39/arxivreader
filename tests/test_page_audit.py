@@ -322,5 +322,48 @@ console.log(JSON.stringify(toasts));
                          ["feed.newVersionFailed", "library.updated", "library.updated"])
 
 
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class RelatedWhileBuilding(unittest.TestCase):
+    """Un autre article demandé par l'adresse pendant une construction : construit. Celui de la construction ou du
+    graphe affiché : la construction en cours reprise."""
+
+    SCRIPT = """
+const element = () => ({ classList: { add() {}, remove() {} }, addEventListener() {}, replaceChildren() {}, append() {}, contains: () => false });
+const h = element, t = (key) => key, icons = {}, navigation = {}, settings = {}, currentModel = () => "";
+const asked = [], cancelled = [];
+let finish;
+const api = {
+  related: async (query) => { asked.push(query);
+    return query === "2101.00001" ? { state: "done", graph: { origin: { arxivId: query } } } : { id: query, state: "building" }; },
+  relatedStatus: () => new Promise(() => {}), relatedCancel: async (id) => cancelled.push(id),
+};
+globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
+globalThis.document = { createTextNode: element, activeElement: null };
+globalThis.cancelAnimationFrame = () => {};
+globalThis.setTimeout = () => 0;
+%s
+const visit = async (route) => {  // la page ouverte puis quittée
+  (await renderRelated(element(), route))();
+  for (let i = 0; i < 10; i++) await null;
+};
+await visit("2101.00001");                 // son graphe est là, la page quittée avant de le dessiner
+"""
+
+    def test_other_paper_is_built(self):
+        script = self.SCRIPT % module_source("related.js")
+        script += """
+asked.length = 0;
+await visit("math.DG/0601001");            // construction en cours
+for (const route of ["math/0601001", "2101.00001", null]) await visit(route);
+const kept = [...asked];
+await visit("2102.00002");                 // un autre : construit, le premier annulé
+state.pending.query = "https://arxiv.org/abs/2102.00002v3";  // saisi ainsi dans le champ
+await visit("2102.00002");
+console.log(JSON.stringify([kept, asked, cancelled]));
+"""
+        self.assertEqual(node_stdin(script),
+                         [["math.DG/0601001"], ["math.DG/0601001", "2102.00002"], ["math.DG/0601001"]])
+
+
 if __name__ == "__main__":
     unittest.main()

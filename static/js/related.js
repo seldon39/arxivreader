@@ -536,8 +536,12 @@ export async function renderRelated(root, arxivFromRoute = null) {
   }
 
   const same = (a, b) => (a || "").replace(/^([a-z-]+)\.[A-Z]{2}\//, "$1/") === (b || "");
-  if (state.pending) follow(state.pending); // construction lancée avant de quitter la page
-  else if (arxivFromRoute && !same(arxivFromRoute, state.graph?.origin?.arxivId)) load(arxivFromRoute);
+  // identifiant d'une demande (saisie libre : adresse arXiv, version, ancienne sous-catégorie)
+  const askedId = (query) => query?.match(/[a-z-]+(?:\.[A-Z]{2})?\/\d{7}|\d{4}\.\d{4,5}/i)?.[0].replace(/\.[A-Z]{2}\//, "/") || query;
+  // adresse d'un autre article que le graphe affiché et que la construction en cours : demandé (l'autre est annulée)
+  if (arxivFromRoute && !same(arxivFromRoute, state.graph?.origin?.arxivId)
+      && !(state.pending && askedId(arxivFromRoute) === askedId(state.pending.query))) load(arxivFromRoute);
+  else if (state.pending) follow(state.pending); // construction lancée avant de quitter la page
   else {
     draw();
     if (state.graph) {
