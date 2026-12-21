@@ -808,7 +808,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 - Rendering of answers (`LiveAnswer`, `markdown.js`): the answer is cut into blocks at blank lines (`splitBlocks`,
   rendered as the stream arrives); `markdownToHtml` handles nested lists (stack of lists, indent of at least two
   more spaces). A block that starts indented is the continuation of the list item of the previous block (paragraph
-  of a review point): class `ai-continued`, same indent as the list.
+  of a review point): class `ai-continued`, same indent as the list. A code fence may be indented (under a list item):
+  its indent is removed from the code lines, the block is closed by a fence at most three spaces deeper, and
+  `splitBlocks` and `markdownToHtml` must apply the same rule.
   In `markdown.js`, `inline` percent-encodes `` ` ``, `*` and `_` in the address of a link before the code, bold and
   italic passes, which would otherwise write markup inside the `href`.
 
@@ -833,7 +835,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   of state reloads the exchanges, `reloadExchanges`, which keeps the object of the request in progress and points the inputs
   (`pending`, `docPending`: reply to, redone question) to the new objects (it returns `false` when the list could not be
   read: `pollJobs` then keeps the previous state of the jobs and tries again at the next tick, so the end of a task is
-  announced once, after a successful reload), then rebuilds the panel; "chapter in progress"
+  announced once, after a successful reload), then rebuilds the panel. The first read (`load`) goes through it too, since a
+  question can be sent while the formulas are still being typeset; "chapter in progress"
   notice only on an exchange of the job (`chapters[].exchange`, `synthesis.exchange`); `reusable` as on the server side; links to the chapters below the synthesis
   (`bookChips`). "Whole book" (a single send, truncated beyond `paper_limit`) has disappeared from books.
 
@@ -974,7 +977,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   `ai/book`, position) answers 409 `stale_version`, shown with "Reload" (`util.toastError`, key `reader.stale`). Editing an
   existing annotation by id is not checked (the note followed its text). Page: `reader.versionChip` (menu `contextMenuAt`,
   polls `api.importing`), version notice, tab title "(vk)", library toggle hidden for an archive; `library.updatePaper`
-  chooses the toast (`library.updatedMarks` when the previous version has notes or answers). Tests: `tests/test_versions.py`.
+  chooses the toast (`library.updatedMarks` when the previous version has notes or answers; `feed.newVersionFailed` when the
+  version did not change and `…/importing` answers `failed`, i.e. the background import raised). Tests: `tests/test_versions.py`.
 
 - New versions in the feed: `library.new_versions(force)` lists library papers with a newer arXiv version of the last
   `NEW_VERSIONS_DAYS` (45) that is not installed; arXiv asked at most every `NEW_VERSIONS_KEEP` (6 h), `force` from the
@@ -1033,7 +1037,11 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   Text put in these blocks goes through `_neutral` (`PREVIOUS_TAGS` and `GUARD_TAGS`): a new tag used in a block is added to
   `GUARD_TAGS` (and to `PREVIOUS_TAGS` if it is a tag of the quoted history). The key of a `\label` and a review written by an
   AI are neutralised too (`_plain_label` in `_tex_context`, `_review_block`). Page (`ai.js`): `parseProposals` reads the proposals (`quote`, `note`, `surface`, `zone`, `pin`, `page`,
-  `replaces`, `delete`; a `pin` needs a note; `delete` accepts numeric ids). `applyProposals` applies deletions first
+  `replaces`, `delete`; a `pin` needs a note; `delete` accepts numeric ids). `SYSTEM` asks for doubled backslashes; `repairLatex` doubles
+  only the unambiguous single ones (invalid JSON escapes, `\f`/`\b` before a letter, `\n` inside `$…$` before a known command,
+  `\t`/`\r` inside `$…$` or before a known command). The block ends at the first fence that leaves readable JSON (a note may
+  hold one); a finished answer whose block cannot be read says so (`ai.proposals.unreadable`). `ai._strip_proposals` ends it
+  at a fence that starts a line or follows the final `]`. `applyProposals` applies deletions first
   (`DELETABLE`: highlight, note, block, bookmark; `deletedItem` / `itemOf` follow `annotator.restoredIds` after an undo),
   then the placements: `surfaceOf`, `nearOf` (replaced place, otherwise page hint); in the PDF through
   `reader.pdfQuote(quote, near)` (quote found in the pdf.js text layer: `proseOf` strips formulas, references, footnotes;

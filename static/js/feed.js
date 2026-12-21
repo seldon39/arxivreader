@@ -262,7 +262,7 @@ async function renderList(body, tab) {
       if (newer) sections.push(newer);
       shown = data.items.filter((i) => inDayList(i) && matches(i));
     } else {
-      shown = data.items.filter((i) => inCategories(i) && matches(i));
+      shown = data.items.filter(matches); // catégories : filtre de l'onglet arXiv (les recommandations n'en ont souvent aucune)
     }
     if (byRelevance) shown.sort((a, b) => b.relevance - a.relevance);
     if (tab === "arxiv") {

@@ -184,7 +184,7 @@ export class Assistant {
   }
 
   async load() {
-    try { this.exchanges = await api.aiExchanges(this.paper.id); } catch { this.exchanges = []; }
+    await this.reloadExchanges();  // une demande partie entre-temps (formules encore en cours) garde son objet
     if (this.chapters.length >= 2) {
       try { this.jobs = await api.aiBook(this.paper.id); } catch { this.jobs = {}; }
       if (BOOK_TASKS.some((task) => jobRunning(this.jobs[task]))) this.pollJobs();
@@ -482,7 +482,14 @@ export class Assistant {
       const body = check ? { task, check: check.id, ...image, pages }
         : { task, target, quote, question, parent_id: parent?.id ?? null, ...image, pages, ...(second ? { second } : {}), ...(chapter ? { chapter } : {}) };
       await streamAI(this.paper.id, body, (event) => {
-        if (event.exchange) Object.assign(local, event.exchange, { answer: local.answer, steps: local.steps });
+        if (event.exchange) {
+          Object.assign(local, event.exchange, { answer: local.answer, steps: local.steps });
+          // liste relue avant que la demande ait son numéro : elle tient déjà une copie de l'échange, retirée
+          if (this.exchanges.some((e) => e !== local && e.id === local.id)) {
+            this.exchanges = this.exchanges.filter((e) => e === local || e.id !== local.id);
+            this.onChange();
+          }
+        }
         if (event.delta) { local.answer += event.delta; redraw(); }
         if (event.phase) local.phase = event.phase;  // ligne d'attente : mise à jour chaque seconde
         if (event.step) { local.steps.push(event.step); this.onChange(); }
@@ -513,9 +520,13 @@ export class Assistant {
   editable(exchange) {
     const view = this.viewOf(exchange);
     const place = this.place(view, this.chapterOfExchange(exchange));
-    const last = this.exchanges.filter((e) => this.viewOf(e) === view && this.place(view, this.chapterOfExchange(e)) === place
-      && !["summary", "review"].includes(e.task)).at(-1);
-    return exchange === last && ["ask", "passage", "zone"].includes(exchange.task) && (exchange.task !== "zone" || exchange.imageUrl || exchange.image);
+    // cherchée depuis la fin : appelée pour chaque échange à chaque dessin du panneau
+    let i = this.exchanges.length - 1;
+    for (; i >= 0; i--) {
+      const e = this.exchanges[i];
+      if (!["summary", "review"].includes(e.task) && this.viewOf(e) === view && this.place(view, this.chapterOfExchange(e)) === place) break;
+    }
+    return exchange === this.exchanges[i] && ["ask", "passage", "zone"].includes(exchange.task) && (exchange.task !== "zone" || exchange.imageUrl || exchange.image);
   }
 
   // « Edit » : réponse en cours arrêtée (et enregistrée), question remise dans le champ avec son contexte (passage,
@@ -622,6 +633,7 @@ export class Assistant {
   }
 
   rootOf(exchange) {
+    if (!exchange?.parent_id) return exchange;  // le cas courant : sans table de tous les échanges (long fil : lent)
     const byId = new Map(this.exchanges.map((e) => [e.id, e]));
     let root = exchange;
     for (let depth = 0; root?.parent_id && byId.has(root.parent_id) && depth < 50; depth++) root = byId.get(root.parent_id);
@@ -1395,8 +1407,9 @@ export class Assistant {
       if (exchange.status === "error" || exchange.error) {
         parts.push(h("div", { class: "notice small" }, t(ERROR_KEYS[exchange.errorCode] || "ai.error.other", { message: exchange.error || "" })));
       }
-      const proposals = parseProposals(exchange.answer || "", { deletions: exchange.task === "ask" }).items;
+      const { items: proposals, unreadable } = parseProposals(exchange.answer || "", { deletions: exchange.task === "ask" });
       if (proposals.length && exchange.status === "done") parts.push(this.proposalBox(exchange, proposals));
+      if (unreadable && exchange.status === "done") parts.push(h("div", { class: "notice small" }, t("ai.proposals.unreadable")));
       parts.push(this.answerActions(exchange, { reply, document }));
     }
     return h("div", { class: `ai-reply status-${exchange.status}${document ? " document" : ""}` }, ...parts);
@@ -1820,25 +1833,47 @@ export class Assistant {
   }
 }
 
+// Barres obliques de LaTeX laissées simples dans le JSON (\mathbb : illisible ; \frac, \to : lus comme des caractères
+// de contrôle) : doublées seulement sans doute possible. \n ne l'est que dans une formule $…$ et devant une commande
+// connue (« un\nPuis », « :\ni) » restent des retours à la ligne), \t et \r dans une formule ou devant une commande
+// connue ; les barres déjà doublées sont laissées
+function repairLatex(json) {
+  const command = /^(?:t(?:o|op|au|heta|imes|ilde|frac|ext\w*|riangle\w*)|r(?:ho|ight\w*|angle|ceil|floor|times|m))$/;
+  const newline = /^n(?:abla|atural|u|e|eq|eg|geq|leq|ot|otin|i|mid|parallel|exists|earrow|warrow|subseteq|onumber)$/;
+  let math = false;  // dans une formule de la chaîne en cours
+  return json.replace(/\\(\\|"|\/|u[0-9a-fA-F]{4}|[a-zA-Z]+|[\s\S])|"|\$\$?/g, (found, next) => {
+    if (next === undefined) { math = found !== '"' && !math; return found; }
+    if (/^(?:[\\"/]|u[0-9a-fA-F]{4}|[bfnrt])$/.test(next)) return found;
+    if (next[0] === "n") return math && newline.test(next) ? `\\${found}` : found;
+    return /^[rt]/.test(next) && !math && !command.test(next) ? found : `\\${found}`;
+  });
+}
+
 // Réponse de Claude : texte, et propositions d'annotations (bloc ```annotations``` en JSON, retiré du texte).
 // Pendant l'écriture, le bloc commencé est simplement masqué.
 // Une suppression (`delete`) n'est reçue que d'un échange « ask » : seul celui dont la question la demande reçoit les numéros
 // des annotations ; ailleurs elle ne peut venir que d'un texte de l'article ou d'une invention du modèle.
+// `unreadable` : bloc resté ouvert, ou JSON illisible (à signaler une fois la réponse finie).
 function parseProposals(answer, { deletions = false } = {}) {
-  const match = answer.match(/```annotations[^\n]*\n([\s\S]*?)(```|$)/);
-  if (!match) return { text: answer, items: [] };
-  const text = answer.slice(0, match.index).trimEnd() + answer.slice(match.index + match[0].length);
-  if (match[2] !== "```") return { text, items: [] };
-  try {
-    const items = JSON.parse(match[1]);
-    // note épinglée : seulement avec sa note ; suppression : un numéro d'annotation
-    // ajout à la note générale : un texte non vide
-    return { text, items: Array.isArray(items) ? items.filter((item) => item && ((item.quote && (!item.pin || item.note)) || (item.statement && item.note)
-      || (typeof item.general === "string" && item.general.trim())
-      || (deletions && item.delete != null && /^\d+$/.test(String(item.delete))))) : [] };
-  } catch {
-    return { text, items: [] };
+  const open = answer.match(/```annotations[^\n]*\n/);
+  if (!open) return { text: answer, items: [] };
+  const start = open.index + open[0].length;
+  const read = (end) => { try { return JSON.parse(repairLatex(answer.slice(start, end))); } catch { return undefined; } };
+  // fermeture : les premiers ``` après un JSON lisible (une note peut en contenir), sinon les premiers en début de ligne
+  let end = answer.indexOf("```", start);
+  let items;
+  while (end >= 0 && (items = read(end)) === undefined) end = answer.indexOf("```", end + 1);
+  if (end < 0) {
+    const line = answer.slice(start).match(/^[ \t]*```/m);
+    if (line) end = start + line.index + line[0].length - 3;
   }
+  const text = answer.slice(0, open.index).trimEnd() + (end < 0 ? "" : answer.slice(end + 3));
+  if (!Array.isArray(items)) return { text, items: [], unreadable: end < 0 || answer.slice(start, end).trim() !== "" };
+  // note épinglée : seulement avec sa note ; suppression : un numéro d'annotation
+  // ajout à la note générale : un texte non vide
+  return { text, items: items.filter((item) => item && ((item.quote && (!item.pin || item.note)) || (item.statement && item.note)
+    || (typeof item.general === "string" && item.general.trim())
+    || (deletions && item.delete != null && /^\d+$/.test(String(item.delete))))) };
 }
 
 const currentModel = () => modelFor(settings);
@@ -1957,12 +1992,16 @@ const CONTINUED = /^[ \t]{2,}\S/;
 function splitBlocks(text) {
   const blocks = [];
   let current = [];
-  let fence = false;
+  let fence = null;  // retrait du bloc de code ouvert (mêmes règles que markdownToHtml)
   let display = false;
   for (const line of text.split("\n")) {
-    if (/^```/.test(line)) fence = !fence;
-    if (!fence) display = (line.match(/\$\$/g) || []).length % 2 ? !display : display;
-    if (!line.trim() && !fence && !display) {
+    const marker = line.match(/^([ \t]*)```(?!.*```)/);
+    if (marker) {
+      if (fence === null) fence = marker[1].length;
+      else if (marker[1].length <= fence + 3) fence = null;
+    }
+    if (fence === null) display = (line.match(/\$\$/g) || []).length % 2 ? !display : display;
+    if (!line.trim() && fence === null && !display) {
       if (current.length) blocks.push(current.join("\n"));
       current = [];
     } else {
