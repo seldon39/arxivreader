@@ -734,7 +734,10 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 
 - Cross-review (`ai.cross_review`, called by the AI route when the request carries `second`): reviews
   by the two assistants in parallel, comparison by the second one, synthesis by the first one; all the requests go
-  through `build_prompt` (same text, without the invisible text; paper limit specific to each assistant). The
+  through `build_prompt` (same text, without the invisible text; paper limit specific to each assistant). Each of
+  the first two reviews is delivered, so saved, as soon as it is done, A before B (the last step gives the second
+  assistant's name). Stopping cancels each task once and then waits under `anyio.CancelScope(shield=True)`: `gather`
+  would pass on Starlette's repeated cancellations and interrupt the closing of the CLI, which then runs on alone. The
   attached reviews go into `<review>` tags, declared "to be analysed" in `SYSTEM`. Steps saved
   in the `steps` column of the exchange (the synthesis), markers `[[both]]`, `[[a]]`, `[[b]]`, `[[dispute]]`,
   `[[withdrawn]]` shown as labels (`LiveAnswer.html`, placed after the Markdown) and written out in plain words in the

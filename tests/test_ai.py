@@ -275,6 +275,71 @@ class AI(unittest.TestCase):
         self.assertEqual((error["error"], error["code"]), ("Gemini: Bad key", "other"))
         self.assertEqual(events[-1]["exchange"]["status"], "error")
 
+    def test_cross_review_keeps_a_finished_review(self):
+        """Une relecture finie est gardée même si l'autre assistant échoue ensuite."""
+        import asyncio
+
+        async def fake(system, prompt, model, image=None, pages=(), flags=None):
+            if model == "gemini":
+                await asyncio.sleep(0.05)
+                raise ai.AIError("Quota", "limit")
+            yield "review by opus"
+        ai.stream_answer = fake
+        db.save_settings({"aiProvider": "claude", "aiModel": "opus"})
+        client = TestClient(main.app, base_url=f"http://{main.HOST}:{main.PORT}")
+        events = [json.loads(line) for line in client.post("/api/papers/p1/ai", json={"task": "review", "second": "gemini"}).text.splitlines()]
+        self.assertEqual([e["step"]["kind"] for e in events if "step" in e], ["review"])
+        self.assertEqual(next(e for e in events if "error" in e)["code"], "limit")
+        final = events[-1]["exchange"]
+        self.assertEqual((final["status"], [step["answer"] for step in final["steps"]]), ("error", ["review by opus"]))
+        exported = ai.export_text(ai.get(final["id"]), self.paper, STRUCTURE, "en")
+        self.assertIn("Answer from Claude (in arXivReader)", exported)  # pas « Claude + Claude »
+
+    def test_cross_review_steps_in_order(self):
+        """La relecture du second assistant, finie la première, attend celle du premier."""
+        import asyncio
+
+        async def fake(system, prompt, model, image=None, pages=(), flags=None):
+            if model == "opus" and "<review" not in prompt:
+                await asyncio.sleep(0.05)
+            yield model
+        ai.stream_answer = fake
+
+        async def run():
+            return [e async for e in ai.cross_review(self.paper, STRUCTURE, "opus", "gemini", "en")]
+        steps = [e["step"] for e in asyncio.run(run()) if "step" in e]
+        self.assertEqual([(s["kind"], s["answer"]) for s in steps], [("review", "opus"), ("blind", "gemini"), ("compare", "gemini")])
+
+    def test_cross_review_stopped_closes_the_assistants(self):
+        """Page partie : la portée d'annulation de Starlette réannule sans cesse ; la fermeture de chaque assistant
+        (protégée par anyio, comme celle du SDK) doit quand même aller au bout."""
+        import anyio
+        started, closed = [], []
+
+        async def fake(system, prompt, model, image=None, pages=(), flags=None):
+            try:
+                started.append(model)
+                await anyio.sleep(30)
+                yield "never"
+            finally:
+                with anyio.CancelScope(shield=True):
+                    await anyio.sleep(0.05)
+                    closed.append(model)
+        ai.stream_answer = fake
+
+        async def run():
+            async def consume():
+                async for _ in ai.cross_review(self.paper, STRUCTURE, "opus", "gemini", "en"):
+                    pass
+            async with anyio.create_task_group() as group:
+                group.start_soon(consume)
+                with anyio.fail_after(10):
+                    while len(started) < 2:
+                        await anyio.sleep(0.01)
+                group.cancel_scope.cancel()
+            return sorted(closed)  # avant la fin de la boucle, qui fermerait tout
+        self.assertEqual(anyio.run(run), ["gemini", "opus"])
+
     def test_partners(self):
         saved = ai.status
         ai.status = lambda settings, provider=None: {"provider": provider, "loggedIn": provider in ("gemini", "local")}

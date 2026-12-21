@@ -21,6 +21,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import anyio
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 from . import annotations, export, latexml, localpdf, db, library, providers, texfile
@@ -1965,8 +1966,10 @@ def export_text(exchange, paper, structure, language="fr"):
         asked = _describe(item, structure, language)
         parts.append(f"### {'Ma demande' if language == 'fr' else 'My request'}\n{asked}")
         name = assistant_name(item.get("model"))
-        if item.get("steps"):
-            name += " + " + assistant_name(item["steps"][-1]["model"])
+        # relecture croisée arrêtée après la première relecture : pas encore de second assistant
+        others = [step for step in item.get("steps") or [] if step.get("kind") != "review"]
+        if others:
+            name += " + " + assistant_name(others[-1]["model"])
         parts.append(f"### {f'Réponse de {name} (dans arXivReader)' if language == 'fr' else f'Answer from {name} (in arXivReader)'}\n"
                      f"{_marker_words(_strip_proposals(item.get('answer') or ''), item, language).strip()}")
     return "\n\n".join(parts)
@@ -2481,16 +2484,31 @@ async def cross_review(paper, structure, first, second, language="fr", pages=(),
     if seen:
         yield {"coverage": seen}
     tasks = [asyncio.ensure_future(step(model, b, second_role=i > 0, kind="review" if i == 0 else "blind")) for i, (model, b) in enumerate(zip(models, built))]
+    mark = lambda kind: {**({"cut": True} if kind in cuts else {}), **({"lowered": lowered[kind]} if kind in lowered else {})}  # noqa: E731
     try:
-        review_a, review_b = await asyncio.gather(*tasks)
+        # chaque relecture est rendue dès que possible (une erreur de B ou un arrêt ne la perdent pas), A toujours
+        # avant B (le modèle de la dernière étape est pris pour le second assistant)
+        pending, given = set(tasks), 0
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            while given < 2 and tasks[given].done() and not tasks[given].exception():
+                kind = ("review", "blind")[given]
+                yield {"step": {"kind": kind, "model": models[given], "answer": tasks[given].result(), **mark(kind)}}
+                given += 1
+            for task in done:
+                task.result()  # erreur d'un assistant : l'autre est arrêté
     except BaseException:
+        # une seule annulation par tâche, puis une attente protégée : Starlette réannule sans cesse la demande d'une
+        # page partie, ce qui, transmis aux tâches (gather), interrompait la fermeture de la CLI, qui continuait seule
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        with anyio.CancelScope(shield=True):
+            await asyncio.wait(tasks)
+        for task in tasks:
+            if not task.cancelled():
+                task.exception()  # lue : pas d'avertissement « never retrieved »
         raise
-    mark = lambda kind: {**({"cut": True} if kind in cuts else {}), **({"lowered": lowered[kind]} if kind in lowered else {})}  # noqa: E731
-    yield {"step": {"kind": "review", "model": first, "answer": review_a, **mark("review")}}
-    yield {"step": {"kind": "blind", "model": second, "answer": review_b, **mark("blind")}}
+    review_a, review_b = (task.result() for task in tasks)
 
     yield {"phase": "compare"}
     extra = (_review_block("A", review_a, cut="review" in cuts), _review_block("B", review_b, yours=True, cut="blind" in cuts))
