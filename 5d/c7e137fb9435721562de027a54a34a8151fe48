@@ -1,0 +1,21 @@
+app/safety.py
+  s_a838f9eccd6db6::t_1b441059267be1 103-113
+tests/test_safety.py
+  s_a838f9eccd6db6::t_bf4c25b7307386 167-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5dc7e137fb9435721562de027a54a34a8151fe48",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
