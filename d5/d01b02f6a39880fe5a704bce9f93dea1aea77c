@@ -1,0 +1,23 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_8d037bba6a3858 1211-1213
+app/sanitize.py
+  s_a838f9eccd6db6::t_821ab9e88f0d84 65-67,71-72,103-106,114,121,289-290
+tests/test_import.py
+  s_a838f9eccd6db6::t_29383cc9cba776 185-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d5d01b02f6a39880fe5a704bce9f93dea1aea77c",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
