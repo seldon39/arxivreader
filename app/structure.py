@@ -7,7 +7,7 @@ from bs4 import NavigableString, Tag
 
 from .arxiv import ID_RE, extract_ids
 
-STRUCTURE_VERSION = 21  # à augmenter quand l'analyse change : les articles déjà importés sont ré-analysés
+STRUCTURE_VERSION = 22  # à augmenter quand l'analyse change : les articles déjà importés sont ré-analysés
 
 SECTION_LEVELS = {
     "ltx_part": 0, "ltx_chapter": 0, "ltx_section": 1, "ltx_appendix": 1,
@@ -39,6 +39,12 @@ JUSTIFICATION = re.compile(
     r"|conséquence|découle|d'après|grâce|obtient|déduit|même façon|même manière)\b", re.I)
 ANNOUNCES_PROOF_BELOW = re.compile(r"\b(we|nous)\s+(now\s+|will\s+|allons\s+)?(prove|show|establish|montrer|démontrer|montrons|démontrons)", re.I)
 NEEDS_PROOF = {"theorem", "proposition", "lemma", "corollary", "claim"}
+# Titre d'une preuve écrite à la main qui nomme l'énoncé démontré, avant son renvoi : « Proof of Theorem », « Proof (of … »,
+# « Proof (Lemma » ; pas « Proof: By Lemma » ni « Proof (using Lemma », qui citent un énoncé employé
+PROVED = re.compile(
+    r"^\s*(?:proof|preuve|démonstration|demonstration)\s*[(\[]?\s*"
+    r"(?:(?:of|for|de|du|des)\b|d['’]|(?=(?:(?:theorem|lemma|proposition|corollary|claim|théorème|lemme|corollaire)s?)?\s*$))"
+    r"(?P<rest>[^:]*)$", re.I)
 # « In the proof of Theorem 1.2, … » : l'énoncé est celui qu'on démontre, pas un énoncé utilisé
 PROVING = re.compile(r"(proof\s+of|prove|proving|show|preuve\s+d[eu]|démontrer|montrer)\s*(the\s+|le\s+|la\s+|du\s+)?(\w+\s*)?$", re.I)
 # Renvoi implicite à l'énoncé qui précède : « the above lemma », « the previous theorem », « le lemme précédent »
@@ -384,6 +390,14 @@ def extract_structure(fragment, overrides=None):
     hidden = mark_hidden(fragment)
     for element in fragment.find_all(attrs={"data-proof-of": True}):
         del element["data-proof-of"]  # nouvelle analyse : rattachements refaits ci-dessous
+    # Blocs des preuves écrites à la main posés par une analyse précédente : défaits, pour repartir de la même page qu'à
+    # l'import (sinon des preuves changeaient d'énoncé) ; leur identifiant, auquel des notes sont accrochées, est repris
+    wrapped = {}  # id(premier paragraphe) -> identifiant du bloc
+    for wrapper in fragment.select("div.arx-detected-proof"):
+        first = wrapper.find(True, recursive=False)
+        if first is not None:
+            wrapped[id(first)] = wrapper.get("id")
+        wrapper.unwrap()
     # Preuve placée par LaTeXML dans son énoncé (« \\begin{proof} » avant « \\end{theorem} » dans la source) :
     # sortie juste après l'énoncé, avec ce qui la suit, pour qu'elle soit rattachée à l'énoncé comme une
     # preuve ordinaire (et que le repère de couleur de l'énoncé ne la couvre pas)
@@ -404,6 +418,8 @@ def extract_structure(fragment, overrides=None):
     index = {}
     for element in fragment.find_all(id=True):
         index.setdefault(element["id"], element)
+    for wrapper_id in filter(None, wrapped.values()):
+        index.setdefault(wrapper_id, None)  # réservé jusqu'à ce que son bloc soit refait
 
     def by_id(element_id):
         return index.get(element_id) if element_id else None
@@ -548,7 +564,7 @@ def extract_structure(fragment, overrides=None):
             continue
         target = proof_target(element, element.find(class_=re.compile(r"^ltx_title")), last_theorem)
         if target is not None:
-            attach(element, target, detected=has_class(element, "arx-detected-proof"))
+            attach(element, target)
 
     # Preuves écrites à la main (« {\it Proof.} … $\Box$ ») : on les regroupe dans un bloc
     for para in fragment.select(".ltx_para"):
@@ -560,7 +576,7 @@ def extract_structure(fragment, overrides=None):
         previous = para.find_previous_sibling(True)
         last = previous if previous is not None and has_class(previous, "ltx_theorem") else None
         target = proof_target(para, _first_sentence(para), last)
-        if target is None:
+        if target is None and id(para) not in wrapped:  # bloc déjà posé : gardé même sans énoncé (notes)
             continue
         region = [para]
         if not QED_END.search(text):
@@ -571,10 +587,14 @@ def extract_structure(fragment, overrides=None):
                 if QED_END.search(squash(plain(sibling))):
                     break
         wrapper = fragment.new_tag("div", attrs={"class": "ltx_proof arx-detected-proof"})
+        if wrapped.get(id(para)):
+            wrapper["id"] = wrapped[id(para)]
+            index[wrapper["id"]] = wrapper
         para.insert_before(wrapper)
         for element in region:
             wrapper.append(element.extract())
-        attach(wrapper, target, detected=True)
+        if target is not None:
+            attach(wrapper, target, detected=True)
 
     def theorems_of(container, direct):
         """Énoncés cités dans un titre : directement (« Theorem 1.3 ») ou par un point ou une équation (« (1) »)."""
@@ -958,13 +978,20 @@ def _is_equation(element):
 
 
 def _first_sentence(para):
-    """Copie du début d'un paragraphe (jusqu'au premier point), pour y chercher un renvoi."""
+    """Copie du début d'un paragraphe (jusqu'au premier point), réduite aux renvois qui nomment l'énoncé démontré
+    (PROVED)."""
     clone = Tag(name="div")
+    before = ""  # texte qui précède, formules exclues (« f : X → Y » n'est pas un deux-points du titre)
     for child in list(para.descendants):
-        if isinstance(child, NavigableString) and "." in child and child.parent is not None:
-            break
-        if isinstance(child, Tag) and child.name == "a" and has_class(child, "ltx_ref"):
-            clone.append(Tag(name="a", attrs={"class": "ltx_ref", "href": child.get("href", "")}))
+        if isinstance(child, NavigableString):
+            if "." in child and child.parent is not None:
+                break
+            if child.find_parent("math") is None:
+                before += str(child)
+        elif child.name == "a" and has_class(child, "ltx_ref"):
+            heading = PROVED.match(before)
+            if heading and heading["rest"].count("(") <= heading["rest"].count(")"):  # pas dans « (using … »
+                clone.append(Tag(name="a", attrs={"class": "ltx_ref", "href": child.get("href", "")}))
     return clone
 
 

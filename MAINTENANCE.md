@@ -445,6 +445,10 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   filtering). Checked on 6 arXiv papers found by going through 900 recent HTML pages. Bibliography: the `.bib` when all
   are found (an amsrefs `.bbl` escapes it), otherwise the `.bbl` (`nobibtex`). Implicit dependencies ("the above lemma", justification sentence,
   equations in the running text, corollary following a statement): `structure.py` and `texstructure.implicit_dependencies`.
+  Hand-written proofs of an HTML page (no proof environment) are wrapped in `div.arx-detected-proof` and saved in it:
+  each analysis first undoes these blocks, keeping their id (notes hang on it), so that it starts from the page as
+  imported; a link of their first sentence names the proved statement only after a heading such as "Proof of …"
+  (`structure.PROVED`), not in "Proof: by Lemma …".
   Statements of a TeX source declared outside its `.tex` files: a package of the project (`\usepackage{macros}`
   with `macros.sty` in the folder: `texfile.read_project` reads it, `texsource._expand` and `expand_with_origins`
   put its declaration lines, `THEOREM_LINE`, right after the `\usepackage`, once, identically in both), and the

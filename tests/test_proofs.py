@@ -189,3 +189,73 @@ class NestedProofs(unittest.TestCase):
         nodes = {n["label"]: n for n in extract_structure(fragment)["nodes"]}
         self.assertIsNotNone(fragment.find(id="S3.Thm1").find(id="S3.Thm1.p9"))  # texte de l'énoncé resté dedans
         self.assertEqual(nodes["Theorem 3.1"]["proofs"], ["S3.P1"])
+
+
+def ref(number, text):
+    return f'<a class="ltx_ref" href="#S3.Thm{number}"><span class="ltx_text ltx_ref_tag">{text}</span></a>'
+
+
+def hand(para_id, heading, body="Easy. □"):
+    return (f'<div id="{para_id}" class="ltx_para"><p class="ltx_p">'
+            f'<span class="ltx_text ltx_font_italic">{heading}</span> {body}</p></div>')
+
+
+def analyse(*blocks):
+    """Analyse d'une section, puis nouvelle analyse de la page enregistrée (comme library.reanalyze)."""
+    first = BeautifulSoup(f'<article><section id="S3" class="ltx_section">{"".join(blocks)}</section></article>', "html.parser")
+    structure = extract_structure(first)
+    second = BeautifulSoup(str(first), "html.parser")
+    again = extract_structure(second)
+    proofs = lambda s: {n["label"]: n["proofs"] for n in s["nodes"]}
+    return proofs(structure), proofs(again), first, second
+
+
+class HandWrittenProofs(unittest.TestCase):
+    """Preuves écrites à la main, sans environnement proof : même rattachement à chaque analyse."""
+
+    def stable(self, *blocks):
+        before, after, first, second = analyse(*blocks)
+        self.assertEqual(after, before)
+        self.assertEqual(str(second), str(first))  # mêmes blocs, mêmes identifiants (les notes y sont accrochées)
+        return before
+
+    def test_deferred_proofs_stay_after_reanalysis(self):
+        statements = statement(1, "theorem", "Theorem 1.1"), statement(2, "lemma", "Lemma 1.2")
+        proofs = self.stable(*statements, hand("p1", f"Proof of Theorem {ref(1, '1.1')}."))
+        self.assertEqual((len(proofs["Theorem 1.1"]), proofs["Lemma 1.2"]), (1, []))
+        proofs = self.stable(*statements, hand("p1", f"Proof of Theorem {ref(1, '1.1')}."),
+                             hand("p2", f"Proof of Lemma {ref(2, '1.2')}."))
+        self.assertEqual((len(proofs["Theorem 1.1"]), len(proofs["Lemma 1.2"])), (1, 1))
+        self.assertNotEqual(proofs["Theorem 1.1"], proofs["Lemma 1.2"])
+
+    def test_environment_proof_after_a_hand_written_one(self):
+        # « Proof. » après une preuve à la main qui cite un autre énoncé : la première analyse fait foi
+        self.stable(statement(1, "theorem", "Theorem 1.1"), statement(2, "lemma", "Lemma 1.2"),
+                    hand("p1", f"Proof of Theorem {ref(1, '1.1')}.", f"By Lemma {ref(2, '1.2')} we are done. □"),
+                    proof("S3.P1", "Direct."))
+
+    def test_cited_statement_is_not_the_proved_one(self):
+        statements = statement(1, "lemma", "Lemma 1.1"), statement(2, "theorem", "Theorem 1.2")
+        cited = f"Lemma {ref(1, '1.1')}"
+        for heading, body in (("Proof:", f"By {cited} we are done."), ("Proof", f"(using {cited}). Easy."),
+                              ("Proof of the claim:", f"by {cited}."), ("Proof of the claim", f"(using {cited}).")):
+            proofs = self.stable(*statements, hand("p1", heading, body))
+            self.assertEqual((proofs["Lemma 1.1"], len(proofs["Theorem 1.2"])), ([], 1), heading + " " + body)
+
+    def test_headings_naming_the_proved_statement(self):
+        statements = statement(1, "lemma", "Lemma 1.1"), statement(2, "theorem", "Theorem 1.2")
+        named = f"Lemma\xa0{ref(1, '1.1')}"
+        for heading in (f"Proof of {named}.", f"PROOF OF {named}.", f"Proof (of {named}).", f"Proof ({named}).",
+                        f"Proof of (i) of {named}.", f"Preuve du lemme {ref(1, '1.1')}.",
+                        f"Démonstration de la proposition {ref(1, '1.1')}."):
+            proofs = self.stable(*statements, hand("p1", heading))
+            self.assertEqual((len(proofs["Lemma 1.1"]), proofs["Theorem 1.2"]), (1, []), heading)
+
+    def test_stored_wrong_attachment_is_repaired(self):
+        wrong = hand("p1", "Proof:", f"By Lemma {ref(1, '1.1')} we are done.")
+        stored = (f'<div class="ltx_proof arx-detected-proof" id="arx-proof-7" data-proof-of="S3.Thm1">{wrong}</div>')
+        proofs = self.stable(statement(1, "lemma", "Lemma 1.1"), statement(2, "theorem", "Theorem 1.2"), stored)
+        self.assertEqual((proofs["Lemma 1.1"], proofs["Theorem 1.2"]), ([], ["arx-proof-7"]))
+        # plus aucun énoncé à lui donner : le bloc garde son identifiant (une note peut y être)
+        _, _, _, page = analyse(f'<div class="ltx_proof arx-detected-proof" id="arx-proof-7">{wrong}</div>')
+        self.assertIsNotNone(page.find(id="arx-proof-7"))
