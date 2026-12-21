@@ -338,6 +338,26 @@ console.log(JSON.stringify(text(entry.children)));
 
 
 @unittest.skipUnless(shutil.which("node"), "Node absent")
+class PunctuationGroups(unittest.TestCase):
+    """Parenthèse et ponctuation collées à leur formule, mais jamais à l'intérieur d'une autre formule."""
+
+    def test_math_inside_mtext_is_not_wrapped(self):
+        block = jsfunction.lines_of("reader.js", '    this.content.querySelectorAll("math:not(.math-group math)', "    });")
+        wrapped = node("""
+const Node = { TEXT_NODE: 3 };
+let wrapped = [];
+const h = () => ({ append() {}, prepend() {} });
+const math = (name, parent) => ({ textContent: name, parentElement: { closest: () => parent }, getAttribute: () => null,
+  previousSibling: { nodeType: 3, data: "(", length: 1 }, nextSibling: null, replaceWith() { wrapped.push(name); } });
+(function () {
+%s
+}).call({ content: { querySelectorAll: () => [math("outer", null), math("inner", "outer")] } });
+console.log(JSON.stringify(wrapped));
+""" % block)
+        self.assertEqual(wrapped, ["outer"])
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
 class GraphDeselect(unittest.TestCase):
     """Graphe des dépendances : un clic à côté des énoncés revient au graphe sans énoncé choisi."""
 

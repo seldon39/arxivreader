@@ -636,7 +636,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   `mathvariant="normal"` on single letters (V, the m of µm): set upright, as `\mathrm` in the source (2611.22201
   table 1). The µ stays slanted with MathJax 3 (its fonts have no upright lowercase Greek). "(" just before a short
   formula (≤ 30 characters) stays with it (`.nobr`, `enhanceContent`, like the punctuation after a formula): no lonely
-  "(" at the end of a line; a long formula may still wrap away from it (otherwise a very stretched line).
+  "(" at the end of a line; a long formula may still wrap away from it (otherwise a very stretched line). Never around a
+  formula inside another one (`<mtext>`): MathJax refuses an HTML `<span>` there and leaves the whole formula as is.
 - Author colors (latexml.css, end): LaTeXML's `--ltx-fg-color` / `--ltx-bg-color`, and the `mathcolor` /
   `mathbackground` of formulas put into these variables by `amsfix.colorVariables` (otherwise MathJax or the browser
   freezes them: imposed black invisible in dark mode). Unchanged in light mode; in dark mode, oklch of the same hue,

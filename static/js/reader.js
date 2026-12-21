@@ -974,6 +974,8 @@ class Reader {
     // Ponctuation collée à la formule qui la précède (pas de « , » seule en début de ligne),
     // parenthèse ouvrante à celle qui la suit (pas de « ( » seule en fin de ligne)
     this.content.querySelectorAll("math:not(.math-group math), .math-group").forEach((math) => {
+      // formule dans le <mtext> d'une autre : un <span> HTML à cet endroit ferait refuser toute la formule par MathJax
+      if (math.parentElement.closest("math")) return;
       const next = math.nextSibling, prev = math.previousSibling;
       const after = next?.nodeType === Node.TEXT_NODE && next.data.match(/^[.,;:)\]]+/);
       // « ( » : seulement devant une formule courte (une longue laisserait une ligne très étirée ou trop large)
