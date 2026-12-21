@@ -781,8 +781,8 @@ def reanalyze(paper_id, previous):
             structure = texstructure.extract((folder / "source.tex").read_text(encoding="utf-8"))
             local = previous.get("stableIds")  # fichier TeX de l'ordinateur
             if local:  # numéros imprimés et ancres de sa dernière compilation (dossier de travail, s'il est encore là)
-                from .texfile import apply_aux, build_dir
-                apply_aux(structure, build_dir(paper_id))
+                from .texfile import _settings, apply_aux, build_dir
+                apply_aux(structure, build_dir(paper_id), Path(_settings(paper_id).get("main") or "").stem)
             pdf = folder / "paper.pdf"
             if pdf.exists():
                 texstructure.locate_pages(structure, pdf.read_bytes())

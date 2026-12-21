@@ -307,7 +307,7 @@ def _source(paper, work):
         # resté dans le dossier (autre style, amsrefs…) passerait avant lui. Images, paquets et .bib du dossier par
         # --path ; .bib choisis à la main : dossier de travail de la compilation. Rien n'est écrit chez l'utilisateur.
         build = texfile.build_dir(paper["id"])
-        labels = texfile.aux_labels(build)
+        labels = texfile.aux_labels(build, main.stem)
         copy = work / "source"
         for name in texfile.read_project(main):
             target = copy / name

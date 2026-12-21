@@ -860,7 +860,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   rewritten). latexmk remembers that a `.bib` was missing and no longer reruns BibTeX: after a
   missing `.bib`, its state (`.fdb_latexmk`) is erased. Statements that have a `\label` have an identifier derived from
   it, the others from their type and their text (`stable_ids`, also on re-analysis: `stableIds` in
-  structure.json). The `.aux` files of the compilation give the printed numbers and the exact anchors of the `\label`s
+  structure.json). The `.aux` files of the compilation (the main one and those it `\@input`s: the build folder keeps those of
+  renamed files) give the printed numbers and the exact anchors of the `\label`s
   (`apply_aux`: statements, equations; `cite.<clé>` for the bibliography, also read from a `.bbl` of biblatex or
   of amsrefs); a `\label` inside a list item of a statement (`itemLabels` in structure.json, `texstructure`) is skipped
   by `apply_aux`: the statement keeps its own number, not the one of the inner `\item\label` (bug of 1.13.3, structure
