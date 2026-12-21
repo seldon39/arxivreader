@@ -160,11 +160,24 @@ class Shorthands(unittest.TestCase):
         start, end = positions["proofs"][second["proofs"][0]]
         self.assertEqual(self.SOURCE[start:end], r"\bpf By Lemma~\ref{lem:a}. \epf")
 
-    def test_equation_shorthands_count(self):
+    def test_ids_of_the_other_statements_unchanged(self):
+        """Une nouvelle analyse ne déplace pas les notes des articles arXiv (identifiants selon le rang)."""
+        source = r"""\newtheorem{thm}{Theorem}
+\def\bthm{\begin{thm}}\def\ethm{\end{thm}}\def\bpf{\begin{proof}}\def\epf{\end{proof}}
+\begin{document}\bthm a\ethm \bpf b\epf \begin{thm}c\end{thm}\begin{proof}d\end{proof}\end{document}"""
+        structure = extract(source)
+        self.assertEqual([n["id"] for n in structure["nodes"]], ["tex-thm-s1", "tex-thm-1"])
+        self.assertEqual([p["id"] for p in structure["proofBlocks"]], ["tex-proof-s1", "tex-proof-1"])
+
+    def test_equation_shorthands_count_without_rewriting_statements(self):
         structure = extract(r"""\newtheorem{thm}[equation]{Theorem}\def\be{\begin{equation}}\def\ee{\end{equation}}
-\def\nn{\nonumber}
-\begin{document}\be a \ee\be b\nn \ee\begin{thm}x\end{thm}\end{document}""")
-        self.assertEqual(structure["nodes"][0]["label"], "Theorem 2")
+\def\bal{\begin{align}}\def\eal{\end{align}}\def\bse{\begin{subequations}}\def\ese{\end{subequations}}\def\nn{\nonumber}
+\begin{document}\be a \ee\be b\nn \ee\bal c\nn \\ d\eal
+\bse\begin{align}e\\f\end{align}\ese
+\begin{thm}x \be y \ee\end{thm}\begin{thm}z\end{thm}\end{document}""")
+        first, second = structure["nodes"]
+        self.assertEqual((first["label"], second["label"]), ("Theorem 4", "Theorem 6"))
+        self.assertEqual(first["tex"], r"x \be y \ee")  # identifiant sans \label tiré du texte : inchangé
 
 
 class ClassTheorems(unittest.TestCase):
