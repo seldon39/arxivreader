@@ -57,12 +57,25 @@ def strip_subject_class(arxiv_id):
     return re.sub(r"^([a-z][a-z\-]*)\.[A-Z]{2}/", r"\1/", arxiv_id)
 
 
+# archives des anciens identifiants, disparues comprises (alg-geom, dg-ga…)
+OLD_ARCHIVES = frozenset("""acc-phys adap-org alg-geom ao-sci astro-ph atom-ph bayes-an chao-dyn chem-ph cmp-lg comp-gas
+cond-mat cs dg-ga funct-an gr-qc hep-ex hep-lat hep-ph hep-th math math-ph mtrl-th nlin nucl-ex nucl-th patt-sol physics
+plasm-ph q-alg q-bio quant-ph solv-int supr-con""".split())
+
+
+def _plausible(found):
+    """Ancien identifiant : archive connue et mois de 01 à 12 (« questions/4567890 », pris dans une adresse web,
+    ferait refuser par l'API tout le lot où il figure)."""
+    archive, slash, number = found.partition("/")
+    return not slash or (archive in OLD_ARCHIVES and "01" <= number[2:4] <= "12")
+
+
 def extract_ids(text):
     """Tous les identifiants arXiv distincts d'un texte, dans l'ordre d'apparition."""
     seen = []
     for match in ID_RE.finditer(DATACITE.sub("arXiv:", text)):
         found = strip_subject_class(match.group(1))
-        if found not in seen:
+        if found not in seen and _plausible(found):
             seen.append(found)
     return seen
 

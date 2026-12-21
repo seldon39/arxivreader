@@ -66,6 +66,12 @@ class ArxivIds(unittest.TestCase):
         text = "New: arXiv:2610.01234 and https://arxiv.org/abs/2610.05678v2 ; again 2610.01234."
         self.assertEqual(extract_ids(text), ["2610.01234", "2610.05678"])
 
+    def test_urls_that_look_like_old_identifiers(self):
+        """« questions/4567890 » n'est pas un identifiant : envoyé à l'API, il ferait refuser tout le lot."""
+        text = ("arXiv:2601.00001 https://math.stackexchange.com/questions/4567890 https://example.org/articles/1234567 "
+                "math/0613001 alg-geom/9611001 math.DG/0601001 https://arxiv.org/abs/q-alg/9709040v2 hep-th/9901001")
+        self.assertEqual(extract_ids(text), ["2601.00001", "alg-geom/9611001", "math/0601001", "q-alg/9709040", "hep-th/9901001"])
+
 
 class Import(unittest.TestCase):
     def setUp(self):
