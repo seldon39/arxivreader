@@ -615,7 +615,11 @@ def _figure_refs(text, labels):
 def _without_plots(text):
     note = "Figure omise dans la version HTML (pgfplots) : voir le PDF." if db.get_settings().get("language") == "fr" \
         else "Figure omitted in the HTML version (pgfplots): see the PDF."
-    return TIKZPICTURE.sub(lambda m: f"\\fbox{{{note}}}" if PGFPLOTS.search(m.group(0)) else m.group(0), text)
+    # cherchés hors commentaires et code affiché : un « % \\begin{tikzpicture} » ne prend pas le texte qui suit
+    for figure in reversed(list(TIKZPICTURE.finditer(_masked(text)))):
+        if PGFPLOTS.search(figure.group(0)):
+            text = text[:figure.start()] + f"\\fbox{{{note}}}" + text[figure.end():]
+    return text
 
 
 def _simple_macros(pid):
