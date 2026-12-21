@@ -76,10 +76,30 @@ class Providers(unittest.TestCase):
         self.assertIn("features.shell_tool=false", log["argv"])  # aucune commande
         self.assertIn('web_search="disabled"', log["argv"])
         self.assertIn("--ignore-user-config", log["argv"])        # ni serveurs MCP ni réglages de l'utilisateur
+        for setting in ("features.view_image=false", "tools.view_image=false", "features.multi_agent=false",  # ni lecture
+                        "agents.enabled=false", "features.goals=false", "features.apps=false"):  # d'image ni sous-agents
+            self.assertEqual(log["argv"][log["argv"].index(setting) - 1], "-c", setting)
         self.assertEqual(pathlib.Path(log["cwd"]).resolve(), (providers.LIBRARY / "ai" / "codex").resolve())
         self.assertIsNone(log["key"])                             # compte ChatGPT, pas une clé d'API
         instructions = next(a for a in log["argv"] if a.startswith("model_instructions_file="))
         self.assertEqual(pathlib.Path(json.loads(instructions.split("=", 1)[1])).read_text(), "SYSTEM")
+
+    def test_older_codex_without_the_subagent_setting(self):
+        # Codex qui lit « agents.enabled » comme un rôle d'agent : la demande est refaite sans ce seul réglage
+        script = self.tmp / "older"
+        script.write_text(FAKE.replace("sys.stdout.write", """if "agents.enabled=false" in sys.argv:
+    sys.stderr.write("Error: invalid type: boolean `false`, expected struct AgentRoleToml\\nin `agents`\\n")
+    sys.exit(1)
+sys.stdout.write"""))
+        script.chmod(0o755)
+        providers.find = lambda command: str(script)
+        self.events({"type": "item.completed", "item": {"type": "agent_message", "text": "ok"}})
+        self.assertEqual(asyncio.run(collect(providers.stream_codex("S", "P"))), ["ok"])
+        argv = self.log()["argv"]
+        self.assertNotIn("agents.enabled=false", argv)
+        self.assertIn("features.view_image=false", argv)
+        self.assertEqual(argv[-1], "-")
+        self.assertEqual(argv.count("-c"), len([a for a in argv if "=" in a and not a.startswith("--")]))
 
     def test_codex_images(self):
         # zone du PDF et pages d'un scan : fichiers joints après la question, effacés ensuite

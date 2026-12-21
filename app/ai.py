@@ -21,6 +21,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import anyio
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 from . import annotations, export, latexml, localpdf, db, library, providers, texfile
@@ -743,9 +744,10 @@ def _cut_middle(text, size, keep_last=False):
     return text[:head] + "\n\n[… part of this text is cut: too long …]\n\n" + text[tail:]
 
 
-def book_prompt(paper, structure, task, docs, language="fr", limit=PAPER_LIMIT, profile=None):
+def book_prompt(paper, structure, task, docs, language="fr", limit=PAPER_LIMIT, profile=None, cut=()):
     """Synthèse de la relecture d'un livre, ou son résumé d'ensemble, d'après `docs` : [(chapitre, texte)] dans
-    l'ordre du livre (relectures avec leur fiche, ou résumés des chapitres)."""
+    l'ordre du livre (relectures avec leur fiche, ou résumés des chapitres). `cut` : chapitres dont le texte a été
+    coupé (longueur maximale, filtre)."""
     if task not in BOOK_PROMPTS:
         raise AIError("Unknown task")
     by_section = not structure.get("chapters")
@@ -761,11 +763,20 @@ def book_prompt(paper, structure, task, docs, language="fr", limit=PAPER_LIMIT, 
               f"<contents>\n{html.escape(contents, quote=False)}\n</contents>",
               f"<{word}_links>\n" + ("\n".join(links) if links else f"No cross-reference between {word}s was found.")
               + f"\n</{word}_links>"]
-    # part de chaque chapitre : le tout tient dans la limite du modèle (beaucoup de chapitres, modèle local)
-    share = max(1000, (limit - sum(map(len, blocks)) - 6000) // max(1, len(docs)))
+    # part de chaque chapitre : le tout tient dans la limite du modèle (beaucoup de chapitres, modèle local), notes de
+    # coupure comprises
+    share = max(1000, (limit - sum(map(len, blocks)) - 6000 - 500 * len(cut)) // max(1, len(docs)))
     for chapter, text in docs:
         body = BOOK_TAGS.sub(lambda m: m.group(0).replace("<", "&lt;"), _cut_middle(text or "", share, task == "review"))
-        blocks.append(f'<{tag} {word}="{html.escape(titles.get(chapter, chapter), quote=True)}">\n{body}\n</{tag}>')
+        name = html.escape(titles.get(chapter, chapter), quote=True)
+        block = f'<{tag} {word}="{name}">\n{body}\n</{tag}>'
+        if chapter in cut:  # hors du bloc, comme _review_block ; sans le titre, écrit par l'auteur
+            missing = ("so points may be missing: do not treat their absence as the absence of problems, nor state that "
+                       f"its results are proved as written; say that the review of this {word} is incomplete"
+                       if task == "review" else f"so its end is missing: do not take it to cover the whole {word}")
+            block += (f'\nNote from the application: the text of the <{tag}> just above was cut off '
+                      f"(length limit or filter), {missing}.")
+        blocks.append(block)
     blocks.append((SECTIONS_PROMPTS if by_section else BOOK_PROMPTS)[task])
     system = SYSTEM.format(language="French" if language == "fr" else "English")
     profile = reader_profile() if profile is None else profile
@@ -1496,10 +1507,11 @@ def _adapting(paper, question, room, thread=()):
 # ---------- Question sur une autre version de l'article : son texte est joint (téléchargé au besoin) ----------
 
 # « v1 » seul peut être une notation (vecteurs v1, v2) : compté seulement si la question parle aussi de versions
-_VERSION_WORD = re.compile(r"\bversions?\b|\barxiv\b|\b(?:chang|diff[eé]r|compar|modifi|corrig|r[eé]vis|revis|ajout|added|removed|retir|supprim)", re.I)
+# (« différentielle », « differential » n'en parlent pas)
+_VERSION_WORD = re.compile(r"\bversions?\b|\barxiv\b|\b(?:chang|diff[eé]r(?!enti)|compar|modifi|corrig|r[eé]vis|revis|ajout|added|removed|retir|supprim)", re.I)
 _VERSION_SPELLED = re.compile(rf"\bversions?\s+(?:n[°ºo]\.?\s*)?\d+\b|\b(?:{'|'.join(ORDINAL_VERSION)})\s+version\b|\bversion\s+(?:initiale|originale|d'origine|de\s+d[eé]part)\b", re.I)
 _NEWEST = re.compile(r"\b(?:latest|newest|last|new|current|derni[eè]re|nouvelle|actuelle|r[eé]cente)\s+versions?\b|\bversions?\s+(?:la\s+plus\s+r[eé]cente|r[eé]cente)\b", re.I)
-_CHANGES = re.compile(r"\b(?:what(?:'s|\s+is)?\s+new|chang|diff[eé]r|compar|modifi|corrig|corrected|fixed|r[eé]vis|revis|ajout|added|removed|retir|supprim|nouveaut|[eé]volu)", re.I)
+_CHANGES = re.compile(r"\b(?:what(?:'s|\s+is)?\s+new|chang|diff[eé]r(?!enti)|compar|modifi|corrig|corrected|fixed|r[eé]vis|revis|ajout|added|removed|retir|supprim|nouveaut|[eé]volu)", re.I)
 _OTHER_PREVIOUS = re.compile(r"\b(?:previous|earlier|older|old|former|prior|ancienne|pr[eé]c[eé]dente|ant[eé]rieure)\s+versions?\b|\bversions?\s+(?:pr[eé]c[eé]dente|ant[eé]rieure)\b", re.I)
 
 VERSION_PROMPT = """<other_version version="{other}"> holds the text of version {other} of this paper; <paper> is version \
@@ -1602,7 +1614,7 @@ def build_prompt(paper, structure, task, target=None, quote=None, question=None,
     `extra` : blocs ajoutés avant la consigne, `instruction` : consigne à la place de celle de la tâche (relecture croisée).
     `chapter` : résumé ou relecture d'un seul chapitre d'un livre, ou d'une seule section d'un article (identifiant de
     `parts_of(structure)`) ; pour une section, tout l'article est envoyé.
-    `history` : échanges précédents du fil (thread_history), joints à la place du seul échange `parent`.
+    `history` : échanges précédents du fil (thread_history), joints en mémoire ; `parent` : celui auquel on répond.
     `coverage` : dict (facultatif) rempli de ce que l'assistant lit vraiment du texte (coverage_of) ; pas pour la transcription."""
     if task not in TASKS:
         raise AIError("Unknown task")
@@ -1705,10 +1717,6 @@ def build_prompt(paper, structure, task, target=None, quote=None, question=None,
     if history:
         block, replied = _history_block(history, parent, structure, limit // HISTORY_SHARE)
         parts.append(block)
-    elif parent and history is None:
-        parts.append(f"<previous_exchange>\n<question>{_describe(parent, structure)}</question>\n"
-                     f"<answer>\n{_guard(parent.get('answer'))}\n</answer>\n</previous_exchange>")
-        replied = True
     adapted = _adapting(paper, question, limit - sum(map(len, parts)), history or ([parent] if parent else [])) if task == "ask" and question else ()
     compared = deleting = ()
     if adapted:
@@ -1746,8 +1754,6 @@ def build_prompt(paper, structure, task, target=None, quote=None, question=None,
     if history:
         instruction = HISTORY_PROMPT + (" This message replies to the exchange marked replied_to=\"yes\"." if replied else "") \
             + "\n\n" + instruction
-    elif replied:
-        instruction = "This is a follow-up to the previous exchange above. " + instruction
     if question and task != "ask":
         instruction += f"\n\nThe reader adds: {question}"
     elif question:
@@ -1958,15 +1964,17 @@ def export_text(exchange, paper, structure, language="fr"):
              + (f"\nhttps://arxiv.org/abs/{paper['arxiv_id']}v{paper['version']}" if paper.get("arxiv_id") else "")]
     target = next((item["target"] for item in chain if item.get("target")), None)  # suite d'un échange : son énoncé
     node = next((n for n in structure.get("nodes", []) if n["id"] == target), None)
-    if node is not None and soup is not None:
+    if node is not None and (soup is not None or node.get("tex")):  # « tex » : article lu dans le PDF (source TeX)
         focus = _node_text(soup, index, structure, node).replace("<focus", "<excerpt").replace("</focus>", "</excerpt>")
         parts.append(focus[:6000] + ("\n[…]" if len(focus) > 6000 else ""))
     for item in chain:
         asked = _describe(item, structure, language)
         parts.append(f"### {'Ma demande' if language == 'fr' else 'My request'}\n{asked}")
         name = assistant_name(item.get("model"))
-        if item.get("steps"):
-            name += " + " + assistant_name(item["steps"][-1]["model"])
+        # relecture croisée arrêtée après la première relecture : pas encore de second assistant
+        others = [step for step in item.get("steps") or [] if step.get("kind") != "review"]
+        if others:
+            name += " + " + assistant_name(others[-1]["model"])
         parts.append(f"### {f'Réponse de {name} (dans arXivReader)' if language == 'fr' else f'Answer from {name} (in arXivReader)'}\n"
                      f"{_marker_words(_strip_proposals(item.get('answer') or ''), item, language).strip()}")
     return "\n\n".join(parts)
@@ -2006,8 +2014,13 @@ def cli_path():
     return shutil.which("claude")
 
 
+# Sans cela, la CLI lit d'elle-même les fichiers et dossiers « @chemin » du texte qu'on lui passe (article compris),
+# malgré tools=[], et les joint à la demande. À revérifier à chaque mise à jour du SDK (tests/test_ai.py, FileMentions).
+CLAUDE_ENV = {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
+
+
 def _environment():
-    env = dict(os.environ)
+    env = {**os.environ, **CLAUDE_ENV}
     env.pop("ANTHROPIC_API_KEY", None)  # sinon la clé passerait avant la connexion Claude
     return env
 
@@ -2036,7 +2049,7 @@ def _read_claude_models():
         workdir = LIBRARY / "ai"
         workdir.mkdir(parents=True, exist_ok=True)
         options = ClaudeAgentOptions(tools=[], strict_mcp_config=True, setting_sources=[], max_turns=1, cwd=str(workdir),
-                                     cli_path=cli_path(), extra_args={"no-session-persistence": None})
+                                     cli_path=cli_path(), extra_args={"no-session-persistence": None}, env=dict(CLAUDE_ENV))
         os.environ.pop("ANTHROPIC_API_KEY", None)  # la connexion Claude de l'utilisateur, pas une clé d'API
 
         async def read():
@@ -2287,7 +2300,7 @@ async def _stream_claude(system, prompt, model, effort="", images=()):
         cwd=str(workdir),
         cli_path=cli_path(),
         extra_args={"no-session-persistence": None},
-        env={"CLAUDE_CODE_MAX_OUTPUT_TOKENS": _output_tokens()},
+        env={**CLAUDE_ENV, "CLAUDE_CODE_MAX_OUTPUT_TOKENS": _output_tokens()},
         **({"effort": effort} if effort in ("low", "medium", "high", "xhigh", "max") else {}),
     )
     streamed = wrote = False  # wrote : du texte non vide a été transmis
@@ -2332,6 +2345,8 @@ def _code(message):
     if "not logged in" in lowered or "/login" in lowered or "authenticat" in lowered or "oauth" in lowered:
         return "login"
     if "limit" in lowered and ("usage" in lowered or "rate" in lowered):
+        return "limit"
+    if re.search(r"(?:hit|reached) your\b.*\blimit", lowered):  # « You've hit your session limit », « … your Fable limit »
         return "limit"
     return "other"
 
@@ -2476,16 +2491,31 @@ async def cross_review(paper, structure, first, second, language="fr", pages=(),
     if seen:
         yield {"coverage": seen}
     tasks = [asyncio.ensure_future(step(model, b, second_role=i > 0, kind="review" if i == 0 else "blind")) for i, (model, b) in enumerate(zip(models, built))]
+    mark = lambda kind: {**({"cut": True} if kind in cuts else {}), **({"lowered": lowered[kind]} if kind in lowered else {})}  # noqa: E731
     try:
-        review_a, review_b = await asyncio.gather(*tasks)
+        # chaque relecture est rendue dès que possible (une erreur de B ou un arrêt ne la perdent pas), A toujours
+        # avant B (le modèle de la dernière étape est pris pour le second assistant)
+        pending, given = set(tasks), 0
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            while given < 2 and tasks[given].done() and not tasks[given].exception():
+                kind = ("review", "blind")[given]
+                yield {"step": {"kind": kind, "model": models[given], "answer": tasks[given].result(), **mark(kind)}}
+                given += 1
+            for task in done:
+                task.result()  # erreur d'un assistant : l'autre est arrêté
     except BaseException:
+        # une seule annulation par tâche, puis une attente protégée : Starlette réannule sans cesse la demande d'une
+        # page partie, ce qui, transmis aux tâches (gather), interrompait la fermeture de la CLI, qui continuait seule
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        with anyio.CancelScope(shield=True):
+            await asyncio.wait(tasks)
+        for task in tasks:
+            if not task.cancelled():
+                task.exception()  # lue : pas d'avertissement « never retrieved »
         raise
-    mark = lambda kind: {**({"cut": True} if kind in cuts else {}), **({"lowered": lowered[kind]} if kind in lowered else {})}  # noqa: E731
-    yield {"step": {"kind": "review", "model": first, "answer": review_a, **mark("review")}}
-    yield {"step": {"kind": "blind", "model": second, "answer": review_b, **mark("blind")}}
+    review_a, review_b = (task.result() for task in tasks)
 
     yield {"phase": "compare"}
     extra = (_review_block("A", review_a, cut="review" in cuts), _review_block("B", review_b, yours=True, cut="blind" in cuts))

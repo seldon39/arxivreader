@@ -232,38 +232,29 @@ class Route(unittest.TestCase):
         self.assertEqual(self.client.post("/api/related/themes", json={**body, "model": "../x"}).status_code, 400)
         self.assertEqual(self.client.post("/api/related/themes", json={**body, "arxivId": "1001.0001"}).json()["code"], "no-graph")
 
-    def test_abandoned_request_keeps_nothing(self):
-        data = related.annotate(graph())
-        async def gone():
-            return True
-        with self.fake(answer()):
-            self.assertIsNone(asyncio.run(aithemes.generate("0806.2370", data, "opus", "fr", gone)))
-        self.assertIsNone(aithemes.stored("0806.2370", data))
-
-
     def test_silent_assistant_is_stopped_when_the_page_gives_up(self):
-        """L'assistant ne dit rien (réflexion, modèle lent) : la page qui renonce arrête quand même la demande."""
+        """L'assistant ne dit rien (réflexion, modèle lent) : la tâche annulée (page partie) arrête la demande."""
         data = related.annotate(graph())
-        stopped = asyncio.Event()
+        started, stopped = asyncio.Event(), asyncio.Event()
 
         async def silent(*args, **kwargs):
             try:
+                started.set()
                 await asyncio.sleep(60)
                 yield answer()
             finally:
                 stopped.set()  # flux fermé : le programme de l'assistant est arrêté (providers._run)
 
-        calls = []
-        async def gone():
-            calls.append(1)
-            return len(calls) > 1  # la page renonce à la deuxième seconde
-
         async def run():
-            result = await aithemes.generate("0806.2370", data, "opus", "fr", gone)
-            return result, stopped.is_set()
+            work = asyncio.ensure_future(aithemes.generate("0806.2370", data, "opus", "fr"))
+            await started.wait()
+            work.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await work
+            return stopped.is_set()
 
-        with mock.patch.object(aithemes, "WATCH", 0.01), mock.patch.object(ai, "stream_answer", silent):
-            self.assertEqual(asyncio.run(asyncio.wait_for(run(), 5)), (None, True))
+        with mock.patch.object(ai, "stream_answer", silent):
+            self.assertTrue(asyncio.run(asyncio.wait_for(run(), 5)))
         self.assertIsNone(aithemes.stored("0806.2370", data))
 
     def test_timeout(self):

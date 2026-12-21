@@ -473,6 +473,15 @@ def _codex_events(event, state):
         state["error"] = event.get("message")  # parfois passager (reconnexion) : signalé seulement en cas d'échec
 
 
+# Outils que Codex garderait sans cela : lire une image du disque (« view_image »), sous-agents, buts, applications
+# connectées, images produites. Une version qui ne connaît pas une de ces clés l'ignore.
+CODEX_NO_TOOLS = ("features.view_image=false", "tools.view_image=false", "features.multi_agent=false",
+                  "features.goals=false", "features.apps=false", "features.image_generation=false")
+# Les modèles récents gardent leurs sous-agents malgré features.multi_agent=false. Un Codex plus ancien lit cette clé-ci
+# comme un rôle d'agent et refuse de démarrer (« in `agents` ») : la demande est alors refaite sans elle.
+CODEX_NO_SUBAGENTS = "agents.enabled=false"
+
+
 async def stream_codex(system, prompt, model=None, effort="", images=()):
     """`images` : [(type, octets)] jointes à la question (fichiers temporaires, hors du dossier de travail)."""
     cli = find("codex")
@@ -495,6 +504,8 @@ async def stream_codex(system, prompt, model=None, effort="", images=()):
             "-c", "features.shell_tool=false", "-c", "features.unified_exec=false",  # aucune commande
             "-c", 'web_search="disabled"',                                         # pas de recherche web
             "-c", 'approval_policy="never"',
+            *(part for setting in CODEX_NO_TOOLS for part in ("-c", setting)),
+            "-c", CODEX_NO_SUBAGENTS,
             "-c", "project_doc_max_bytes=0",                                       # pas d'AGENTS.md
             "-c", f"model_instructions_file={json.dumps(str(instructions))}",      # consignes d'arXivReader
             *(["-m", model] if valid_model_name(model) else []),
@@ -503,8 +514,15 @@ async def stream_codex(system, prompt, model=None, effort="", images=()):
             "-", *(f"--image={path}" for path in files)]
     env = await asyncio.to_thread(_environment)  # recherche de Node (programmes lancés) hors de la boucle
     try:
-        async for text in _run(argv, prompt, workdir, _codex_events, env=env):
-            yield text
+        try:
+            async for text in _run(argv, prompt, workdir, _codex_events, env=env):
+                yield text
+        except ProviderError as error:
+            if "`agents" not in str(error):  # refus de la configuration : avant tout texte
+                raise
+            at = argv.index(CODEX_NO_SUBAGENTS)
+            async for text in _run(argv[:at - 1] + argv[at + 1:], prompt, workdir, _codex_events, env=env):
+                yield text
     finally:
         if attached:
             shutil.rmtree(attached, ignore_errors=True)

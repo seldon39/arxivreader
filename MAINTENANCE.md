@@ -22,7 +22,15 @@ English.
 - **Local only.** The server listens on 127.0.0.1; the `local_only` middleware (`app/main.py`) refuses foreign
   hosts, requests from other sites and writes without JSON. Do not weaken it. The only external
   calls are those of section 6.
-- **The AI on a paper has neither tools nor network** and sees only the paper: do not give it any.
+- **The AI on a paper has neither tools nor network** and sees only the paper: do not give it any. `tools=[]` is not
+  enough for the Claude CLI: it reads the `@path` mentions of the text it receives (a paper can hold them) and sends
+  those files, so every launch of it sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` (`ai.CLAUDE_ENV`). Recheck at each SDK
+  update: `tests/test_ai.py`, `FileMentions` (bundled CLI, fake local API, canary files).
+  Codex keeps tools of its own, removed by `providers.CODEX_NO_TOOLS` and `agents.enabled=false` (checked with
+  codex-cli 0.162.1 and a fake provider). Left after that, without access to files or network: questions to the user,
+  a clock, `apply_patch` (writing refused by the read-only sandbox; its error still tells whether a guessed line is in a
+  file) and, depending on the model, code mode. Recheck with a newer Codex. The user's `~/.codex/AGENTS.md` is still
+  sent: no setting turns it off without a separate `CODEX_HOME`, which would lose the sign-in.
 - **Keys and passwords** (Semantic Scholar, Gemini, Zotero, Claude/Codex accounts): the user is the one who
   creates them and pastes them into the settings. Never enter any, and never write any in the code, the logs or error
   messages.
@@ -496,7 +504,7 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 - Dependencies (at every audit): `.venv/bin/pip list --outdated`; security advisories:
   `gh api -X GET /advisories -f ecosystem=pip -f affects=<paquet>@<version>` for each line of requirements.lock;
   pdf.js and MathJax (static/vendor, versions in their READMEs); the Claude Agent SDK and its CLI (options and login change:
-  check whether the application must be adapted); embedded Python (conda-forge) and the Linux CI (3.12 →
+  check whether the application must be adapted, and that `FileMentions` still runs and passes, section 2); embedded Python (conda-forge) and the Linux CI (3.12 →
   3.15). Update: tests, hidden-text check (the 16 papers listed by arXiv:2507.06185, described further down in this file: every
   instruction flagged, none passed on; no script in the repository), then `./arxivreader lock`. Embedded Python = the one in `.venv`
   (`build.sh` rebuilds a conda-forge copy of the same version from it): separate conda environment,
@@ -730,7 +738,10 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 
 - Cross-review (`ai.cross_review`, called by the AI route when the request carries `second`): reviews
   by the two assistants in parallel, comparison by the second one, synthesis by the first one; all the requests go
-  through `build_prompt` (same text, without the invisible text; paper limit specific to each assistant). The
+  through `build_prompt` (same text, without the invisible text; paper limit specific to each assistant). Each of
+  the first two reviews is delivered, so saved, as soon as it is done, A before B (the last step gives the second
+  assistant's name). Stopping cancels each task once and then waits under `anyio.CancelScope(shield=True)`: `gather`
+  would pass on Starlette's repeated cancellations and interrupt the closing of the CLI, which then runs on alone. The
   attached reviews go into `<review>` tags, declared "to be analysed" in `SYSTEM`. Steps saved
   in the `steps` column of the exchange (the synthesis), markers `[[both]]`, `[[a]]`, `[[b]]`, `[[dispute]]`,
   `[[withdrawn]]` shown as labels (`LiveAnswer.html`, placed after the Markdown) and written out in plain words in the
@@ -795,7 +806,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   (`_book_links`), documents of the chapters in `<chapter_review>` / `<chapter_summary>` (tags neutralised, beginning
   and end kept if too long, `_cut_middle`; review: the last part, from the last "###" heading, kept
   whole if it fits in 7/10 of the share: that is the record card, located by its position because the model translates its title),
-  never the text of the book. State (`state`) kept for one hour after the end (error shown to the page), purged at each
+  never the text of the book. A chapter whose answer was cut is reported to the synthesis by a note after its block
+  (`Job.cuts`, `book_prompt(cut=…)`). State (`state`) kept for one hour after the end (error shown to the page), purged at each
   launch or poll (`_purge`); finished job: book and answers released. Page side: first entry of the `chapterBar` menu (`bookPlace`), presentation
   `bookIntro`, progress `bookProgress` updated in place (`bookLive`; elapsed time
   `job.elapsed`, no estimate of the remaining time, often wrong; total duration in the final message), tracking `pollJobs` every 2 s as long
