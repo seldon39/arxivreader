@@ -775,7 +775,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 - Rendering of answers (`LiveAnswer`, `markdown.js`): the answer is cut into blocks at blank lines (`splitBlocks`,
   rendered as the stream arrives); `markdownToHtml` handles nested lists (stack of lists, indent of at least two
   more spaces). A block that starts indented is the continuation of the list item of the previous block (paragraph
-  of a review point): class `ai-continued`, same indent as the list.
+  of a review point): class `ai-continued`, same indent as the list. A code fence may be indented (under a list item):
+  its indent is removed from the code lines, the block is closed by a fence at most three spaces deeper, and
+  `splitBlocks` and `markdownToHtml` must apply the same rule.
   In `markdown.js`, `inline` percent-encodes `` ` ``, `*` and `_` in the address of a link before the code, bold and
   italic passes, which would otherwise write markup inside the `href`.
 

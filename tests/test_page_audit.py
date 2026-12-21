@@ -214,6 +214,16 @@ class Markdown(unittest.TestCase):
         # sans « [texte] » devant : pas un lien, le texte (ici du code) reste tel quel
         self.assertIn("<code>foo](https://x.org/a_b*c)</code>", self.render("voir `foo](https://x.org/a_b*c)` ici"))
 
+    def test_code_fence_indented_under_a_list_item(self):
+        source = "1. Script :\n   ```python\n   for k in range(3):\n       print(k)\n\n   # fin\n   ```\n2. Suite"
+        code = "<pre><code>for k in range(3):\n    print(k)\n\n# fin</code></pre>"
+        self.assertEqual(self.render(source), f'<ol><li>Script :</li></ol>{code}<ol start="2"><li>Suite</li></ol>')
+        # des accents graves fermés sur la même ligne ne commencent pas un bloc
+        self.assertNotIn("<pre>", self.render("- a\n  ```x``` puis\n- b"))
+        split = jsfunction.source_of("ai.js", "splitBlocks")
+        blocks = node(f"{split}\nconsole.log(JSON.stringify(splitBlocks({json.dumps(source)}).length));")
+        self.assertEqual(blocks, 1)  # la ligne vide du code ne coupe pas le bloc
+
 
 def node_stdin(code):
     """Comme node(), le code sur l'entrée : un module entier dépasse la ligne de commande de Windows."""

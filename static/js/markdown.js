@@ -60,10 +60,15 @@ export function markdownToHtml(source, { refs } = {}) {
   const indentOf = (line) => line.match(/^[ \t]*/)[0].replace(/\t/g, "    ").length;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^```/.test(line)) {
+    // bloc de code, aussi en retrait (sous un élément de liste) : ce retrait est retiré de ses lignes ; même règle
+    // dans splitBlocks (ai.js)
+    const fence = line.match(/^([ \t]*)```(?!.*```)/);
+    if (fence) {
       flushParagraph(); flushList();
       const code = [];
-      while (++i < lines.length && !/^```/.test(lines[i])) code.push(lines[i]);
+      const margin = fence[1].length;
+      const closing = new RegExp(`^[ \\t]{0,${margin + 3}}\`\`\``);
+      while (++i < lines.length && !closing.test(lines[i])) code.push(lines[i].replace(new RegExp(`^[ \\t]{0,${margin}}`), ""));
       out.push(`<pre><code>${escapeHtml(code.join("\n").replace(/\u0000(\d+)\u0000/g, (_, k) => math[Number(k)]))}</code></pre>`);
       continue;
     }

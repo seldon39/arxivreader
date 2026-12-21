@@ -1964,12 +1964,16 @@ const CONTINUED = /^[ \t]{2,}\S/;
 function splitBlocks(text) {
   const blocks = [];
   let current = [];
-  let fence = false;
+  let fence = null;  // retrait du bloc de code ouvert (mêmes règles que markdownToHtml)
   let display = false;
   for (const line of text.split("\n")) {
-    if (/^```/.test(line)) fence = !fence;
-    if (!fence) display = (line.match(/\$\$/g) || []).length % 2 ? !display : display;
-    if (!line.trim() && !fence && !display) {
+    const marker = line.match(/^([ \t]*)```(?!.*```)/);
+    if (marker) {
+      if (fence === null) fence = marker[1].length;
+      else if (marker[1].length <= fence + 3) fence = null;
+    }
+    if (fence === null) display = (line.match(/\$\$/g) || []).length % 2 ? !display : display;
+    if (!line.trim() && fence === null && !display) {
       if (current.length) blocks.push(current.join("\n"));
       current = [];
     } else {
