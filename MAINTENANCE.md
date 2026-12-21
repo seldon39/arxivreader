@@ -684,7 +684,10 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   Windows window (`Program.cs`), the Windows launcher in browser mode (`launcher.py`) and `./arxivreader`; the page
   opens via `/?t=<jeton>` (HttpOnly cookie, SameSite=Strict, then redirect to `/`), the windows send the
   `X-ArXivReader-Token` header. The server writes it to `server.token` (readable by the user only, removed on
-  shutdown) so that a launcher can reopen a window. Without the variable (tests, test runs), the API does not require it. Test run
+  shutdown) so that a launcher can reopen a window. `./arxivreader` never puts the token on a program's command line
+  (other accounts read it with `ps`): it asks `POST /api/launch-code` with the token on curl's standard input and opens
+  `/?c=<code>`, valid once, for 30 s. `launcher.py` still passes `/?t=` to Edge (Windows does not show command lines
+  to other accounts). Without the variable (tests, test runs), the API does not require it. Test run
   in a copy of the app: `curl` without the token must respond 403.
   Left by design (audit M1): in browser mode (`./arxivreader`, Windows fallback) the cookie is host-only, and
   cookies ignore the port, so the browser also sends it to any other server listening on 127.0.0.1 (a link to

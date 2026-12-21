@@ -15,10 +15,17 @@ PYTHON="${PYTHON:-python3}"
 
 # macOS et Linux : empreinte du fichier des versions (shasum, sinon sha1sum : même SHA-1), ouverture du navigateur
 sha1_of() { if command -v shasum >/dev/null 2>&1; then shasum "$1"; else sha1sum "$1"; fi | cut -d' ' -f1; }
-open_url() {
-  if [ "$(uname)" = Darwin ]; then open "$1"
-  elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 &
-  else echo "Ouvrez $1 dans votre navigateur."; fi
+# Page ouverte avec le jeton de la session ($1), jamais mis en argument d'un programme (les autres comptes le liraient
+# avec « ps ») : le navigateur reçoit un code à usage unique, demandé au serveur avec le jeton donné à curl sur son
+# entrée. Sans navigateur à lancer, l'adresse avec le jeton est affichée.
+open_page() {
+  local code
+  if [ "$(uname)" != Darwin ] && ! command -v xdg-open >/dev/null 2>&1; then
+    echo "Ouvrez $URL?t=$1 dans votre navigateur."; return
+  fi
+  code=$(printf 'header = "X-ArXivReader-Token: %s"\n' "$1" |
+    curl -sf --noproxy '*' --config - -H 'Content-Type: application/json' -d '{}' "${URL}api/launch-code") || code=""
+  if [ "$(uname)" = Darwin ]; then open "$URL?c=$code"; else xdg-open "$URL?c=$code" >/dev/null 2>&1 & fi
 }
 
 # Environnement Python du projet (.venv), aux versions exactes de requirements.lock (réinstallé s'il change).
@@ -117,11 +124,11 @@ if [ "${1:-}" = "login" ]; then
   exit 0
 fi
 
-# Déjà lancé ? On ouvre simplement le navigateur, avec le jeton de sa session (écrit par le serveur).
+# Déjà lancé ? On ouvre simplement le navigateur, sur la session en cours (jeton écrit par le serveur).
 if curl -s -o /dev/null "$URL"; then
   echo "arXivReader tourne déjà : $URL"
   TOKEN_FILE=$(.venv/bin/python -c 'from app.config import TOKEN_FILE; print(TOKEN_FILE)')
-  open_url "$URL?t=$(cat "$TOKEN_FILE" 2>/dev/null || true)"
+  open_page "$(cat "$TOKEN_FILE" 2>/dev/null || true)"
   exit 0
 fi
 
@@ -129,12 +136,14 @@ fi
 ARXIVREADER_TOKEN=$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')
 export ARXIVREADER_TOKEN ARXIVREADER_KEYCHAIN=1
 
-# Ouvre le navigateur dès que le serveur répond.
+# Ouvre le navigateur dès que le serveur répond (une minute au plus ; $$ : le serveur, qui prend la suite du script).
 (
-  for _ in $(seq 1 50); do
-    if curl -s -o /dev/null "$URL"; then open_url "$URL?t=$ARXIVREADER_TOKEN"; exit 0; fi
+  for _ in $(seq 1 300); do
+    if curl -s -o /dev/null "$URL"; then open_page "$ARXIVREADER_TOKEN"; exit 0; fi
+    kill -0 $$ 2>/dev/null || exit 0  # arrêté avant d'avoir répondu : son erreur est déjà affichée
     sleep 0.2
   done
+  echo "Le serveur tarde à répondre : pour ouvrir la page, relancez « ./arxivreader » dans un autre terminal."
 ) &
 
 echo "arXivReader : $URL  (Ctrl+C pour arrêter)"

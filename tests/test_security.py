@@ -1,10 +1,15 @@
 """Jeton de session de l'API, clés d'API dans le trousseau (simulé ici : jamais celui de l'utilisateur), restes de
 l'ancienne connexion à Gemini."""
 
+import hashlib
 import json
+import os
 import pathlib
+import shutil
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -41,6 +46,77 @@ class Token(unittest.TestCase):
         bare = TestClient(main.app, base_url=f"http://{main.HOST}:{main.PORT}")
         self.assertEqual(bare.get("/api/settings", headers={"X-ArXivReader-Token": "s3cret"}).status_code, 200)  # fenêtres
         self.assertEqual(bare.get("/api/settings", headers={"X-ArXivReader-Token": "nope"}).status_code, 403)
+
+    def test_one_use_code_opens_the_page(self):
+        client = TestClient(main.app, base_url=f"http://{main.HOST}:{main.PORT}")
+        ask = lambda **headers: client.post("/api/launch-code", json={}, headers=headers)  # noqa: E731
+        self.assertEqual(ask().status_code, 403)
+        code = ask(**{"X-ArXivReader-Token": "s3cret"}).text
+        self.assertNotIn("s3cret", code)
+        first = client.get(f"/?c={code}", follow_redirects=False)
+        self.assertEqual((first.status_code, first.headers["location"]), (303, "/"))
+        self.assertEqual(client.get("/api/settings").status_code, 200)
+        # déjà servi, inventé ou périmé : pas de cookie
+        with unittest.mock.patch.object(main, "CODE_SECONDS", -1):
+            expired = ask(**{"X-ArXivReader-Token": "s3cret"}).text
+        for wrong in (code, "made-up", "", expired):
+            other = TestClient(main.app, base_url=f"http://{main.HOST}:{main.PORT}")
+            self.assertNotIn("set-cookie", other.get(f"/?c={wrong}", follow_redirects=False).headers, wrong)
+            self.assertEqual(other.get("/api/settings").text, "Forbidden token")
+
+
+# Faux programmes pour le script ./arxivreader : ils notent leurs arguments (ce que « ps » montrerait) et leur entrée
+FAKE_PYTHON = """#!/bin/sh
+case "$*" in
+  *token_hex*) echo s3cretsession ;;
+  *TOKEN_FILE*) echo "$FAKE_TOKEN_FILE" ;;
+  *uvicorn*) sleep 2 ;;
+esac
+"""
+FAKE_CURL = """#!/bin/sh
+echo "curl $*" >> "$FAKE_LOG/argv"
+case "$*" in
+  *launch-code*) cat >> "$FAKE_LOG/stdin"; echo one-use-code ;;
+  *) [ -n "$FAKE_RUNNING" ] || [ -e "$FAKE_LOG/probed" ] || { touch "$FAKE_LOG/probed"; exit 7; } ;;
+esac
+"""
+FAKE_OPENER = """#!/bin/sh
+echo "open $*" >> "$FAKE_LOG/argv"
+"""
+
+
+@unittest.skipIf(sys.platform == "win32" or not shutil.which("bash"), "script ./arxivreader : Mac et Linux")
+class Launcher(unittest.TestCase):
+    def launch(self, running):
+        """Script lancé dans une copie, avec de faux curl, navigateur et Python : (arguments des programmes, entrées)."""
+        root = pathlib.Path(__file__).resolve().parent.parent
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        for name in ("arxivreader", "requirements.lock"):
+            shutil.copy(root / name, folder / name)
+        programs = {"curl": FAKE_CURL, "open": FAKE_OPENER, "xdg-open": FAKE_OPENER}
+        (folder / "bin").mkdir()
+        (folder / ".venv" / "bin").mkdir(parents=True)
+        for path, text in [(folder / "bin" / name, text) for name, text in programs.items()] + [(folder / ".venv/bin/python", FAKE_PYTHON)]:
+            path.write_text(text, encoding="utf-8", newline="\n")
+            path.chmod(0o755)
+        (folder / ".venv" / ".requirements-hash").write_text(hashlib.sha1((folder / "requirements.lock").read_bytes()).hexdigest() + "\n",
+                                                            encoding="utf-8", newline="\n")
+        (folder / "server.token").write_text("s3cretsession", encoding="utf-8", newline="\n")
+        env = {**os.environ, "PATH": f"{folder / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(folder),
+               "FAKE_TOKEN_FILE": str(folder / "server.token"), "FAKE_RUNNING": "1" if running else ""}
+        subprocess.run(["bash", str(folder / "arxivreader")], env=env, check=True, capture_output=True, timeout=30)
+        deadline = time.monotonic() + 10  # navigateur lancé à part
+        while time.monotonic() < deadline and "open " not in (folder / "argv").read_text(encoding="utf-8"):
+            time.sleep(0.05)
+        return (folder / "argv").read_text(encoding="utf-8"), (folder / "stdin").read_text(encoding="utf-8")
+
+    def test_token_never_on_a_command_line(self):
+        for running in (False, True):
+            argv, stdin = self.launch(running)
+            self.assertIn("open http://127.0.0.1:8710/?c=one-use-code", argv, running)
+            self.assertNotIn("s3cretsession", argv, running)
+            self.assertIn('header = "X-ArXivReader-Token: s3cretsession"', stdin, running)
 
 
 class Keychain(unittest.TestCase):
