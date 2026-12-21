@@ -1,0 +1,27 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_91db885b6b0f13 1128-1129
+app/main.py
+  s_a838f9eccd6db6::t_281eca8c379e55 1913-1914,1918-1920
+app/zotero.py
+  s_a838f9eccd6db6::t_e4184a07d510a5 240,245-271,633,638
+static/js/zotero.js
+  s_a838f9eccd6db6::t_213f61f4a9a65d 61-68,76-81,90
+tests/test_zotero.py
+  s_a838f9eccd6db6::t_fdeaa97ef12642 3,6,8-9,13-15,418-506
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a17a12fcd773b789ab3fc9c06badc4eb39fdcb7a",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
