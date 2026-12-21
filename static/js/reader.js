@@ -9,7 +9,7 @@ import { copyBibtex } from "./bibtex.js";
 import { copyPaperBibtex, releaseMenuReader, reportMenu, setMenuReader, showKeys as showKeyList } from "./commands.js";
 import { alignNumberColumns, amsBibliography, dropMacroDebris, fixMathML, texQuotes, splitLongInlineMath, markItalicStatements, moveTitleNotes, normalizeFontScale, placeEquationNumbers, relabelLists, renumberAlgorithms } from "./amsfix.js";
 import { currentModel } from "./aiproviders.js";
-import { emptyPictures, layoutFigures, openFigure, prepareFigures, sizeToText } from "./figures.js";
+import { copyCard, emptyPictures, followCopies, layoutFigures, openFigure, prepareFigures, sizeToText } from "./figures.js";
 import { findBar, setFindHandler } from "./find.js";
 import { PdfView } from "./pdfview.js";
 import { PdfNotes } from "./pdfnotes.js";
@@ -36,6 +36,7 @@ const PICKABLE = [".ltx_para", ".ltx_theorem", ".ltx_proof", ".ltx_equation", ".
   .map((c) => `${c}[id]`).join(", ");
 const MEDIUM = 900;
 const AI_PANEL_W = 420; // largeur par défaut du panneau dans l'onglet IA (réponses plus lisibles), sans largeur choisie
+const figureReloads = new Set(); // articles déjà rechargés après réparation de figures : une fois, sinon sans fin
 
 // `at` : énoncé ou paragraphe à afficher à l'ouverture (« #/paper/<id>/<identifiant> », renvoi depuis un autre article,
 // résultat d'une recherche dans le texte)
@@ -669,7 +670,10 @@ class Reader {
         const check = async () => {
           if (!this.content.isConnected || Date.now() - started > 180000) return;
           const state = await api.figures(this.paper.id).catch(() => null);
-          if (state && !state.repairing && state.missing === 0) { dispatchEvent(new HashChangeEvent("hashchange")); return; }
+          if (state && !state.repairing && state.missing === 0) {
+            if (!figureReloads.has(this.paper.id)) { figureReloads.add(this.paper.id); dispatchEvent(new HashChangeEvent("hashchange")); }
+            return;
+          }
           setTimeout(check, 4000);
         };
         setTimeout(check, 3000);
@@ -924,7 +928,7 @@ class Reader {
     for (const flex of this.content.querySelectorAll(".ltx_flex_figure")) {
       const cells = [...flex.children].filter((cell) => cell.classList.contains("ltx_flex_cell"));
       flex.classList.toggle("flex-packed", cells.length > 1 && cells.every((cell) => cell.classList.contains("ltx_flex_size_1")
-        && cell.querySelector("img, svg, table, .ltx_framed, .ltx_inline-block")));
+        && cell.querySelector("img, .arx-figure-missing, svg, table, .ltx_framed, .ltx_inline-block")));
     }
 
     if (!this.content.querySelector("[lang]")) this.content.lang = "en"; // césure à l'anglaise
@@ -933,6 +937,8 @@ class Reader {
       rest.forEach((picture) => picture.remove());
       first.replaceWith(this.pictureNotice());
     }
+    // figure que LaTeXML n'a pas produite (version HTML β) : même avertissement
+    this.content.querySelectorAll(".arx-figure-missing").forEach((figure) => figure.replaceWith(this.pictureNotice()));
     // corps du document (option 11pt, 12pt de \documentclass) : référence de la taille des figures
     const size = (this.structure?.tex?.options || []).map((option) => option.match(/^(\d+(?:\.\d+)?)pt$/)).find(Boolean);
     sizeToText(this.content, size ? parseFloat(size[1]) : 10);
@@ -968,6 +974,8 @@ class Reader {
     // Ponctuation collée à la formule qui la précède (pas de « , » seule en début de ligne),
     // parenthèse ouvrante à celle qui la suit (pas de « ( » seule en fin de ligne)
     this.content.querySelectorAll("math:not(.math-group math), .math-group").forEach((math) => {
+      // formule dans le <mtext> d'une autre : un <span> HTML à cet endroit ferait refuser toute la formule par MathJax
+      if (math.parentElement.closest("math")) return;
       const next = math.nextSibling, prev = math.previousSibling;
       const after = next?.nodeType === Node.TEXT_NODE && next.data.match(/^[.,;:)\]]+/);
       // « ( » : seulement devant une formule courte (une longue laisserait une ligne très étirée ou trop large)
@@ -1245,8 +1253,8 @@ class Reader {
 
   // Formule en ligne plus large que la colonne (téléphone) : défilement dans la formule
   // écritures puis lectures groupées : une seule mise en page, pas une par formule
-  markWideMath() {
-    const maths = [...this.content.querySelectorAll("mjx-container:not([display])")];
+  markWideMath(root = this.content) {
+    const maths = [...root.querySelectorAll("mjx-container:not([display])")];
     maths.forEach((math) => math.classList.remove("wide-inline"));
     const width = this.content.clientWidth;
     maths.filter((math) => math.getBoundingClientRect().width > width).forEach((math) => math.classList.add("wide-inline"));
@@ -1285,14 +1293,25 @@ class Reader {
     toggle.querySelector(".state").textContent = collapsed ? `(${t("reader.showProof")})` : "";
     toggle.setAttribute("aria-label", `${t("reader.proof")} — ${collapsed ? t("reader.showProof") : t("reader.hideProof")}`);
     this.anchors = null;
-    if (update) this.updateFoldButton();
+    if (!update) return;
+    if (!collapsed) this.layoutUnfolded(proof);
+    this.updateFoldButton();
+  }
+
+  // Preuve dépliée : ses figures et ses longues formules n'ont pas pu être mesurées tant qu'elle était repliée
+  layoutUnfolded(root) {
+    layoutFigures((this.figures || []).filter((card) => root.contains(card)));
+    this.markWideMath(root);
   }
 
   foldAll() {
     const proofs = [...this.content.querySelectorAll(".ltx_proof")];
     const collapse = proofs.some((p) => !p.classList.contains("collapsed"));
     // toutes les sections changent de hauteur, lointaines comprises : hauteurs retenues par lazypaint refaites
-    this.relayout(() => proofs.forEach((p) => this.setProof(p, collapse, { update: false })));
+    this.relayout(() => {
+      proofs.forEach((p) => this.setProof(p, collapse, { update: false }));
+      if (!collapse) this.layoutUnfolded(this.content); // une seule fois, après toutes les preuves
+    });
     this.updateFoldButton();
   }
 
@@ -1673,6 +1692,10 @@ class Reader {
 
   clean(element) {
     const copy = element.cloneNode(true);
+    // figures copiées : de quoi remettre leurs étiquettes à la taille de la copie (avant tout retrait dans la copie)
+    const cards = (root) => (root.matches(".figure-card") ? [root] : [...root.querySelectorAll(".figure-card")]);
+    const copies = cards(copy);
+    cards(element).forEach((card, i) => copyCard(card, copies[i]));
     copy.removeAttribute("id");
     copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
     copy.querySelectorAll(".proof-toggle, .block-note, .state-pill, .proof-pointer, .bib-links").forEach((el) => el.remove());
@@ -1922,6 +1945,7 @@ class Reader {
     }, { passive: false });
     document.body.append(box);
     typesetFragment(box);
+    layoutFigures(box.querySelectorAll(".figure-card")); // avant de mesurer la bulle pour la placer
     // contenu chargé ensuite (énoncé d'un autre article) : mis en forme et la bulle recalée
     preview.load?.().then(() => {
       if (this.previewBox !== box) return;
@@ -2186,7 +2210,10 @@ class Reader {
       this.proofLine(node),
       this.assistant?.actionsFor(node.id),
     );
-    setTimeout(() => typesetFragment(card), 0);
+    setTimeout(() => {
+      typesetFragment(card);
+      followCopies(card);
+    }, 0);
     if (this.annotator) {
       card.append(h("div", { class: "dep-notes" }, this.annotator.stateControl(node.id),
         noteEditor({ value: this.annotator.block(node.id)?.note || "", placeholder: t("notes.placeholderBlock"),

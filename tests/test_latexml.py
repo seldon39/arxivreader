@@ -143,6 +143,26 @@ class Latexml(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in project.iterdir()), ["main.tex", "refs.bib"])  # rien écrit chez l'utilisateur
 
 
+    def test_missing_figure_is_not_requested(self):
+        """EPS sans ImageMagick (src vide), fichier absent : LaTeXML écrit une image qui n'existe pas. Gardée, la page la
+        demanderait au serveur (404) et se rechargerait ; une mention la remplace, les autres images restent."""
+        out = self.tmp / "out"
+        out.mkdir()
+        (out / "ok.png").write_bytes(b"png")
+        page = ('<article class="ltx_document"><div class="ltx_para"><img src="" id="g1" class="ltx_graphics">'
+                '<img src="nothere" class="ltx_graphics"><img src="ok.png" class="ltx_graphics"></div></article>')
+        latexml.paper_dir("tex-f").mkdir(parents=True)
+        (latexml.paper_dir("tex-f") / "structure.json").write_text('{"nodes": [], "toc": []}', encoding="utf-8")
+        latexml._store("tex-f", page, out)
+        content = BeautifulSoup((latexml.html_dir("tex-f") / "content.html").read_text(encoding="utf-8"), "html.parser")
+        sources = [image["src"] for image in content.find_all("img")]
+        self.assertEqual(len(sources), 1)
+        self.assertTrue((latexml.html_dir("tex-f") / sources[0]).is_file())
+        self.assertEqual(len(content.select("span.arx-figure-missing")), 2)
+        self.assertEqual(content.select_one("#g1")["class"], ["arx-figure-missing"])
+        reader = (pathlib.Path(latexml.__file__).parent.parent / "static/js/reader.js").read_text(encoding="utf-8")
+        self.assertIn('querySelectorAll(".arx-figure-missing")', reader)  # le lecteur y met son avertissement
+
     def test_bibliography_and_equations_renamed(self):
         page = """<article class="ltx_document"><section class="ltx_section" id="S1"><h2 class="ltx_title">1 A</h2>
 <table class="ltx_equation" id="S1.E1"><tr><td><span class="ltx_tag ltx_tag_equation">(1.1)</span></td></tr></table>

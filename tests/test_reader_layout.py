@@ -160,6 +160,246 @@ class AlgorithmNumbers(unittest.TestCase):
         self.assertEqual(declarations(LATEXML_CSS, ".ltx_framed_topbottom").get("border-width"), "1px 0")
 
 @unittest.skipUnless(shutil.which("node"), "Node absent")
+class FigureRepairReload(unittest.TestCase):
+    """Image absente : l'article est rechargé une fois après la réparation, pas sans fin quand l'image manque toujours."""
+
+    def reloads(self):
+        code = """
+let reloads = 0, timers = [];
+const setTimeout = (run) => timers.push(run);
+const dispatchEvent = () => { reloads += 1; };
+class HashChangeEvent {}
+const api = { figures: async () => ({ missing: 0, repairing: false }) };
+%s
+function page() {  // une ouverture de l'article, dont une image échoue
+  let fail;
+  const reader = { paper: { id: "tex-1" }, content: { isConnected: true, addEventListener: (type, run) => { fail = run; } } };
+  (function () {
+%s
+  }).call(reader);
+  fail({ target: { tagName: "IMG", getAttribute: () => "/api/papers/tex-1/html/assets/x.png" } });
+}
+(async () => {
+  for (let load = 0; load < 4; load++) {
+    page();
+    while (timers.length) await timers.shift()();
+  }
+  console.log(JSON.stringify(reloads));
+})();
+""" % (jsfunction.lines_of("reader.js", "const figureReloads", "const figureReloads")
+       if "const figureReloads" in (ROOT / "static/js/reader.js").read_text(encoding="utf-8") else "",
+       jsfunction.lines_of("reader.js", "      let watching = false;", "      }, true);"))
+        return json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+
+    def test_one_reload_per_paper(self):
+        self.assertEqual(self.reloads(), 1)
+
+    def test_missing_figure_keeps_its_row(self):
+        """Sous-figures côte à côte : une image non produite compte comme une image, la rangée reste groupée."""
+        packed = node("""
+let packed;
+const cell = (holds) => ({ classList: { contains: () => true }, querySelector: (selector) => selector.split(", ").includes(holds) });
+const flex = { children: [cell("img"), cell(".arx-figure-missing")], classList: { toggle: (_, on) => { packed = on; } } };
+(function () {
+%s
+}).call({ content: { querySelectorAll: () => [flex] } });
+console.log(JSON.stringify(packed));
+""" % jsfunction.lines_of("reader.js", '    for (const flex of this.content.querySelectorAll(".ltx_flex_figure")) {', "    }"))
+        self.assertTrue(packed)
+
+
+def node(code):
+    done = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, encoding="utf-8")
+    return json.loads(done.stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class CollapsedProofFigures(unittest.TestCase):
+    """Diagramme d'une preuve repliée : pas mis en page à la taille 0, et mis en page au dépliage."""
+
+    def run_reader(self, call):
+        return node("""
+let calls = [];
+const t = (key) => key;
+const layoutFigures = (cards) => calls.push(["figures", cards]);
+class Reader {
+%s
+%s
+%s
+  markWideMath(root) { calls.push(["math", root.name]); }
+  updateFoldButton() {}
+  relayout(change) { change(); }
+}
+const toggle = { setAttribute() {}, querySelector: () => ({}) };
+const proof = (name, inside) => ({ name, contains: (card) => inside.includes(card), querySelector: () => toggle,
+  classList: { on: true, toggle(_, value) { this.on = value; }, contains() { return this.on; } } });
+const reader = new Reader();
+reader.figures = ["a", "b"];
+const first = proof("p1", ["a"]);
+reader.content = { name: "content", contains: () => true, querySelectorAll: () => [first, proof("p2", ["b"])] };
+%s;
+console.log(JSON.stringify(calls));
+""" % (jsfunction.method_source("reader.js", "setProof"), jsfunction.method_source("reader.js", "layoutUnfolded"),
+       jsfunction.method_source("reader.js", "foldAll"), call))
+
+    def test_unfolding_lays_out_the_proof_only(self):
+        self.assertEqual(self.run_reader("reader.setProof(first, false)"), [["figures", ["a"]], ["math", "p1"]])
+        self.assertEqual(self.run_reader("reader.setProof(first, true)"), [])
+        self.assertEqual(self.run_reader("reader.setProof(first, false, { update: false })"), [])
+
+    def test_unfold_all_lays_out_once(self):
+        self.assertEqual(self.run_reader("reader.foldAll()"), [["figures", ["a", "b"]], ["math", "content"]])
+
+    def test_copies_are_laid_out_again_when_their_width_changes(self):
+        """Fiche des dépendances : volet redimensionné, ou ouvert après coup."""
+        widths = node("""
+let resize, laid = [];
+class ResizeObserver { constructor(run) { resize = run; } observe() {} }
+const root = { clientWidth: 0, querySelectorAll: () => ["card"] };
+const layoutFigures = () => laid.push(root.clientWidth);
+%s
+followCopies(root);
+for (const width of [0, 300, 300, 260]) { root.clientWidth = width; resize(); }
+console.log(JSON.stringify(laid));
+""" % jsfunction.source_of("figures.js", "followCopies"))
+        self.assertEqual(widths, [300, 260])
+
+    def test_copy_keeps_what_lays_out_its_labels(self):
+        """Aperçu et fiche des dépendances : cloneNode ne recopie pas les propriétés des étiquettes."""
+        copied = node("""
+%s
+class Reader {
+%s
+}
+const nothing = { querySelectorAll: () => [], classList: { remove() {} }, removeAttribute() {} };
+const label = (props) => ({ ...props, querySelector: () => "mark" });
+const card = (labels) => ({ matches: () => false, querySelectorAll: () => labels });
+const copy = label({});
+const statement = (copied) => ({ ...nothing, matches: () => false,
+  querySelectorAll: (selector) => (selector === ".figure-card" ? [copied] : []) });
+const element = { ...statement(card([label({ basePx: 13, geometry: "g", paragraph: true })])),
+  cloneNode: () => statement(card([copy])) };
+new Reader().clean(element);
+console.log(JSON.stringify(copy));
+""" % (jsfunction.source_of("figures.js", "copyCard"), jsfunction.method_source("reader.js", "clean")))
+        self.assertEqual((copied["basePx"], copied["geometry"], copied["paragraph"], copied["baselineMark"]), (13, "g", True, "mark"))
+        reader = (ROOT / "static/js/reader.js").read_text(encoding="utf-8")
+        self.assertIn('layoutFigures(box.querySelectorAll(".figure-card"))', reader)  # aperçu
+        self.assertIn("followCopies(card)", reader)  # fiche
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class ParagraphLabels(unittest.TestCase):
+    """Paragraphe d'un dessin (\\parbox, nœud « text width ») : centré seulement dans la forme de son nœud."""
+
+    def layout(self, shape, box, height=None, scale=1, centring=False):
+        """(gauche, haut, largeur permise) de l'étiquette posée dans la boîte (x, y, l, h) d'une forme (l, h) ; dessin
+        centré (`centring`) : (lignes centrées,)."""
+        x, y, w, h = box
+        return node("""
+const PADDING = 14;
+class DOMPoint { constructor(x, y) { this.x = x; this.y = y; } }
+const viewBoxScale = () => %s;
+const shapesOf = () => [{ left: 0, top: 0, right: %s, bottom: %s }];
+%s
+const inner = { style: {} };
+const label = { geometry: { x: %s, y: %s, w: %s, h: %s }, matrix: { a: 1, b: 0, transformPoint: (p) => p }, basePx: 16,
+  paragraph: true, style: {}, offsetWidth: %s, offsetHeight: %s, querySelectorAll: () => [inner], querySelector: () => null,
+  classList: { toggle(_, on) { this.centred = on; } } };
+const svg = { viewBox: { baseVal: { x: 0, y: 0, width: 800, height: 400 } }, classList: { contains: () => %s },
+  getBoundingClientRect: () => ({ width: 800, height: 400 }) };
+layoutFigure({ querySelector: () => svg, querySelectorAll: () => [label], style: { setProperty() {} } });
+console.log(JSON.stringify(%s));
+""" % (scale, shape[0], shape[1], jsfunction.source_of("figures.js", "layoutFigure"), x, y, w, h, w, height or h,
+       json.dumps(centring), "[label.classList.centred]" if centring
+       else "[label.style.left || null, label.style.top || null, inner.style.maxWidth || null]"))
+
+    def test_legend_in_the_right_half_of_a_large_frame_stays_there(self):
+        # avant : large de 40 px, au milieu du cadre
+        self.assertEqual(self.layout((780, 260), (468, 20, 200, 40)), ["468px", "20px", "200px"])
+        # débordant du cadre à droite : toujours lisible
+        self.assertEqual(self.layout((780, 260), (600, 20, 200, 40)), ["600px", "20px", "160px"])
+
+    def test_caption_at_the_top_of_a_square_frame_stays_at_the_top(self):
+        self.assertEqual(self.layout((400, 400), (90, 10, 220, 40))[:2], ["90px", "10px"])
+        # cadre large et bas : la marge de côté ne compte pas en hauteur
+        self.assertEqual(self.layout((308, 113), (55, 5, 197, 22))[:2], ["55px", "5px"])
+        # ses lignes restent centrées dans un dessin centré ; pas celles d'une légende dans un coin
+        self.assertEqual(self.layout((308, 113), (55, 5, 197, 22), centring=True), [True])
+        self.assertEqual(self.layout((400, 400), (110, 10, 180, 40), centring=True), [True])
+        self.assertEqual(self.layout((780, 260), (468, 20, 200, 40), centring=True), [False])
+
+    def test_alone_in_its_node_is_centred(self):
+        # 2611.12107 fig. 9 : texte plus haut que LaTeXML ne le compte, centré dans son nœud
+        self.assertEqual(self.layout((200, 60), (8, 8, 184, 40), height=56), ["8px", "2px", "184px"])
+        # nœud haut (« minimum height »), texte posé par TeX à mi-hauteur
+        self.assertEqual(self.layout((120, 200), (10, 90, 100, 20), height=40)[1], "80px")
+        # texte compté plus large que le nœud : même marge à droite qu'à gauche
+        self.assertEqual(self.layout((200, 80), (6, 8, 220, 40))[2], "188px")
+
+    def test_hidden_drawing_is_left_alone(self):
+        self.assertEqual(self.layout((200, 60), (8, 8, 184, 40), scale=0), [None, None, None])
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class AmsBibliography(unittest.TestCase):
+    """Référence d'un .bib remise au format amsplain : les champs des blocs d'origine, qui sont retirés, y sont tous.
+    Champs tels que LaTeXML 0.8.8 les écrit."""
+
+    def entry(self, kind, **fields):
+        return node("""
+%s
+const h = (tag, attrs, ...children) => ({ children, append(...more) { this.children.push(...more); } });
+const text = (value) => [value].flat(Infinity).map((v) => (typeof v === "string" ? v : text(v.children))).join("");
+const fields = %s;
+let entry;
+const item = { classList: { contains: (name) => name === "ltx_bib_%s" }, append: (made) => { entry = made; }, querySelectorAll: () => [],
+  querySelector: (selector) => {
+    const value = fields[selector.replace(".ltx_bib_", "")];
+    return value === undefined ? null : { textContent: value, cloneNode: () => ({ childNodes: [value] }) };
+  } };
+amsBibliography({ querySelectorAll: () => [item] });
+console.log(JSON.stringify(text(entry.children)));
+""" % (jsfunction.source_of("amsfix.js", "amsBibliography"), json.dumps(fields), kind))
+
+    def test_volume_of_a_book_without_series(self):
+        self.assertEqual(self.entry("book", author="S. Kobayashi", title="Foundations", year=" (1969)", volume="II", publisher="Interscience"),
+                         "S. Kobayashi, Foundations, vol. II, Interscience, 1969.")
+        self.assertEqual(self.entry("book", author="R. Wells", title="Analysis", edition="Third edition", series="GTM", volume="65",
+                                    publisher="Springer"), "R. Wells, Analysis, GTM, vol. 65, Third edition, Springer.")
+
+    def test_website_has_no_type(self):
+        # « (Website) » : ajouté par LaTeXML à une entrée @online, absent du .bib
+        self.assertEqual(self.entry("website", author="A. Web", title="Notes", type="(Website)", year=" (2020)"), "A. Web, Notes, 2020.")
+
+    def test_thesis_type_and_report_number(self):
+        self.assertEqual(self.entry("thesis", author="J. Doe", title="On kernels", type="Ph.D. Thesis", publisher="ENS", year=" (2001)"),
+                         "J. Doe, On kernels, Ph.D. Thesis, ENS, 2001.")
+        self.assertEqual(self.entry("report", author="J. Roe", title="Report", type="Technical report", number="42", publisher="MIT",
+                                    year=" (2002)"), "J. Roe, Report, Technical report 42, MIT, 2002.")
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class PunctuationGroups(unittest.TestCase):
+    """Parenthèse et ponctuation collées à leur formule, mais jamais à l'intérieur d'une autre formule."""
+
+    def test_math_inside_mtext_is_not_wrapped(self):
+        block = jsfunction.lines_of("reader.js", '    this.content.querySelectorAll("math:not(.math-group math)', "    });")
+        wrapped = node("""
+const Node = { TEXT_NODE: 3 };
+let wrapped = [];
+const h = () => ({ append() {}, prepend() {} });
+const math = (name, parent) => ({ textContent: name, parentElement: { closest: () => parent }, getAttribute: () => null,
+  previousSibling: { nodeType: 3, data: "(", length: 1 }, nextSibling: null, replaceWith() { wrapped.push(name); } });
+(function () {
+%s
+}).call({ content: { querySelectorAll: () => [math("outer", null), math("inner", "outer")] } });
+console.log(JSON.stringify(wrapped));
+""" % block)
+        self.assertEqual(wrapped, ["outer"])
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
 class GraphDeselect(unittest.TestCase):
     """Graphe des dépendances : un clic à côté des énoncés revient au graphe sans énoncé choisi."""
 

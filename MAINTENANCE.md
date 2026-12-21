@@ -432,7 +432,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   PDF figures (Image::Magick absent: `ltx_missing_image`) converted to PNG before LaTeXML (`_raster_figures`: sips,
   otherwise TeX's Ghostscript; width of the original figure; real PDFs only (`%PDF-`: no PostScript for
   Ghostscript), in the document's folder, 2400 px and 180 s at most in total, `page=` respected), images reduced to a few pixels by a length
-  unknown to LaTeXML (`fix_tiny_images`). Empty bibliography (the `.bib` reread with the preamble: pdfx, CJK… stop
+  unknown to LaTeXML (`fix_tiny_images`). An image LaTeXML did not produce (EPS without ImageMagick, absent file) is
+  replaced by a mention (`mark_missing_figures`, `arx-figure-missing`) that the reader turns into its "not converted"
+  notice: it is never requested from the server. Empty bibliography (the `.bib` reread with the preamble: pdfx, CJK… stop
   LaTeXML): second conversion from a `.bbl` (`_lost_bibliography`, `_bbl`: compilation or BibTeX on the
   citations; biblatex `.bbl` changed to thebibliography, `_biblatex_bibliography`: done before the first conversion when the
   source loads biblatex, which LaTeXML does not know, so as not to convert a book twice).
@@ -443,7 +445,10 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   (`enhanceContent`), cells at their natural width filling the row like TeX, only if every cell holds an image, drawing,
   table or box (a text note under a table stays below, 2608.24961 fig. 2; 2611.22201 fig. 6 2×2, 2611.08412 A1-A2).
   Paragraph label alone in its own node shape (TikZ node of fixed width): centred in the shape, font reduced only if it
-  does not fit (`layoutFigure`, `own`; 2611.12107 fig. 9); never when another paragraph label shares the shape. Size of figures (drawings, images) relative to the text
+  does not fit (`layoutFigure`, `own`; 2611.12107 fig. 9); never when another paragraph label shares the shape. "Its
+  own" means about the text's width, and about its height or holding it at mid-height (not a large frame with a legend
+  or a caption in it: these stay where TeX put them, a caption in the middle of its frame keeps centred lines); the margin
+  kept on the right is the left one only if the right gap is comparable. Size of figures (drawings, images) relative to the text
   (`figures.sizeToText`: LaTeXML width at 100 dpi converted to em based on the document's font size, 10pt by default);
   an image taller than the window is capped at 75vh of height (width reduced, never under 20em; full size on click:
   1706.03762 fig. 1, 2611.08412 fig. B1).
@@ -652,7 +657,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   `mathvariant="normal"` on single letters (V, the m of µm): set upright, as `\mathrm` in the source (2611.22201
   table 1). The µ stays slanted with MathJax 3 (its fonts have no upright lowercase Greek). "(" just before a short
   formula (≤ 30 characters) stays with it (`.nobr`, `enhanceContent`, like the punctuation after a formula): no lonely
-  "(" at the end of a line; a long formula may still wrap away from it (otherwise a very stretched line).
+  "(" at the end of a line; a long formula may still wrap away from it (otherwise a very stretched line). Never around a
+  formula inside another one (`<mtext>`): MathJax refuses an HTML `<span>` there and leaves the whole formula as is.
 - Author colors (latexml.css, end): LaTeXML's `--ltx-fg-color` / `--ltx-bg-color`, and the `mathcolor` /
   `mathbackground` of formulas put into these variables by `amsfix.colorVariables` (otherwise MathJax or the browser
   freezes them: imposed black invisible in dark mode). Unchanged in light mode; in dark mode, oklch of the same hue,
@@ -875,6 +881,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   and lists as blocks, bullet on the line of its text: everything in there is `span`), positioned by the top of its box and kept inside the smallest shape of the drawing that contains it
   (`figures.shapesOf`, same margin on the right as on the left, font reduced by at most a quarter if it is too tall); drawings
   "remember picture, overlay" (1 × 1 with no stroke) hidden (`figure-overlay`), as on arXiv.
+  All labels are placed in pixels of the displayed drawing: a drawing that is not displayed (folded proof) is skipped and
+  laid out when the proof is unfolded (`reader.layoutUnfolded`); a copy (enlarged figure, hover preview, Dependencies
+  card) needs `figures.copyCard` (`cloneNode` loses the labels' layout properties) and then a layout of its own.
 
 - Imported TeX files (`texfile.py`): compiled in `<temp>/arxivreader-tex-<uid>/<id>` (plain `arxivreader-tex` on Windows), never in the user's
   folder (latexmk `-outdir`); the root is created with mode 0700 and refused (`TexError`) if it is a link or belongs to someone else
@@ -1172,7 +1181,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 - Figures: the import keeps the original address of each image (`assets.json`); when a paper is opened,
   the missing ones are requested again (`library.repair_assets`, through these addresses, otherwise through a new import that
   may rename the files), and the reader follows the repair (`/api/papers/{id}/figures`) and then reloads
-  the paper. An image that does not arrive leaves a line in `server.log`. A repair by new import (`_reimport_installed`)
+  the paper (once per paper until the page is reloaded, `figureReloads`: an image that stays broken would otherwise
+  reload it without end). An image that does not arrive leaves a line in `server.log`. A repair by new import (`_reimport_installed`)
   passes the installed source (`_import(…, same_source)`): if the new text comes from another source, nothing is replaced
   and the paper goes into `_repair_refused` (in memory: not retried before a restart); images missing from the new import
   are copied from the old `assets/`. An ar5iv paper is re-imported only if its installed version is the latest (ar5iv serves

@@ -45,6 +45,7 @@ function layoutFigure(card) {
   const svg = card.querySelector(":scope > svg");
   const labels = card.querySelectorAll(":scope > .figure-label");
   const scale = viewBoxScale(svg);
+  if (!scale) return; // dessin pas affiché (preuve repliée) : mis en page au dépliage, pas à la taille 0
   let shapes = null; // formes du dessin, calculées une fois par mise en page (seulement s'il y a un paragraphe)
   const box = svg.viewBox?.baseVal;
   let minX = 0;
@@ -76,18 +77,27 @@ function layoutFigure(card) {
       const around = shapes.filter((s) => s.left <= boxLeft + 1 && boxLeft < s.right && s.top <= boxTop + 1 && boxTop < s.bottom);
       shape = around.sort((p, q) => (p.right - p.left) * (p.bottom - p.top) - (q.right - q.left) * (q.bottom - q.top))[0];
       // aucune forme autour (légende posée à côté d'un tracé) : la largeur de TeX, ou jusqu'au bord du dessin
-      const margin = shape ? Math.max(4, boxLeft - shape.left) : 0;
+      // marge : celle de gauche, sauf si elle dépasse de loin celle de droite (légende posée à droite dans un grand cadre)
+      const margin = shape ? Math.max(4, Math.min(boxLeft - shape.left,
+        Math.max(shape.right - boxLeft - boxWidth, boxWidth / 10))) : 0;
       const room = shape ? Math.max(40, shape.right - margin - boxLeft) : Math.max(boxWidth, svg.getBoundingClientRect().width - boxLeft);
       shape ||= { left: 0, right: Infinity, top: 0, bottom: Infinity };
       for (const paragraph of label.querySelectorAll(".ltx_minipage, .ltx_parbox")) paragraph.style.maxWidth = `${room}px`;
       // forme propre au nœud (pas un grand cadre autour de plusieurs nœuds) : texte centré dedans, comme TikZ ;
-      // police réduite seulement s'il n'y tient pas (LaTeXML compte mal la hauteur des paragraphes)
-      own = shape.right - shape.left < boxWidth * 1.5 + 2 * margin
-        // une autre étiquette-paragraphe dans la même forme : pas centrées (elles se superposeraient)
-        && ![...labels].some((other) => other !== label && other.paragraph && shape.left <= boxes.get(other).boxLeft + 1
+      // police réduite seulement s'il n'y tient pas (LaTeXML compte mal la hauteur des paragraphes). Le nœud a à peu
+      // près la largeur du texte (sa marge ne compte qu'à hauteur d'un quart de celle-ci) et sa hauteur (marge d'une
+      // ligne au plus), ou bien TeX l'y a déjà posé à mi-hauteur (« minimum height »)
+      const pad = Math.min(margin, boxWidth / 4);
+      const snug = shape.right - shape.left < boxWidth * 1.5 + 2 * pad;
+      // une autre étiquette-paragraphe dans la même forme : pas centrées (elles se superposeraient)
+      const alone = ![...labels].some((other) => other !== label && other.paragraph && shape.left <= boxes.get(other).boxLeft + 1
           && boxes.get(other).boxLeft < shape.right && shape.top <= boxes.get(other).boxTop + 1 && boxes.get(other).boxTop < shape.bottom);
-      // dessin centré (\centering de la figure, repris par les nœuds de largeur fixée) : lignes centrées, sauf listes
-      label.classList.toggle("centered-text", own && svg.classList.contains("ltx_centering") && !label.querySelector(".ltx_itemize, .ltx_enumerate, .ltx_description"));
+      own = alone && snug && (shape.bottom - shape.top < 2 * Math.max(boxHeight, label.offsetHeight) + 2 * Math.min(pad, fontSize)
+        || Math.abs((boxTop - shape.top) - (shape.bottom - boxTop - boxHeight)) < boxHeight / 2);
+      // dessin centré (\centering de la figure, repris par les nœuds de largeur fixée) : lignes centrées, sauf listes ;
+      // aussi le titre au milieu d'un grand cadre, laissé à sa hauteur
+      const middle = Math.abs((boxLeft - shape.left) - (shape.right - boxLeft - boxWidth)) < boxWidth / 10;
+      label.classList.toggle("centered-text", alone && (snug || middle) && svg.classList.contains("ltx_centering") && !label.querySelector(".ltx_itemize, .ltx_enumerate, .ltx_description"));
       const bottom = own ? shape.bottom - 3 : shape.bottom - Math.min(margin, 6);
       const start = own ? () => shape.top + 3 : () => boxTop;
       const floor = fontSize * 0.75;
@@ -270,6 +280,28 @@ export function layoutFigures(cards) {
   for (let pass = 0; pass < 2; pass++) cards.forEach((card) => { if (card.isConnected) layoutFigure(card); });
 }
 
+// Copie d'une figure (agrandie, aperçu, fiche) : propriétés de mise en page des étiquettes, que cloneNode ne recopie pas
+export function copyCard(card, copy) {
+  const originals = card.querySelectorAll(":scope > .figure-label");
+  copy.querySelectorAll(":scope > .figure-label").forEach((label, i) => {
+    Object.assign(label, { matrix: originals[i].matrix, geometry: originals[i].geometry, basePx: originals[i].basePx,
+      metrics: originals[i].metrics, paragraph: originals[i].paragraph, baselineMark: label.querySelector(":scope > .figure-baseline") });
+  });
+}
+
+// Figures copiées dans `root` : étiquettes à la taille de la copie, reprises quand sa largeur change (volet redimensionné,
+// ou ouvert après coup)
+export function followCopies(root) {
+  const cards = [...root.querySelectorAll(".figure-card")];
+  if (!cards.length) return;
+  let width = 0;
+  new ResizeObserver(() => {
+    if (root.clientWidth === width) return;
+    width = root.clientWidth;
+    layoutFigures(cards);
+  }).observe(root);
+}
+
 // ---------- Figure en grand ----------
 // Fenêtre superposée (<dialog> modal) : l'article reste visible, grisé, derrière ; × , Échap ou un clic
 // sur le fond la ferment. Un dessin TikZ est recopié puis remis en page à la nouvelle taille
@@ -283,12 +315,7 @@ export function openFigure(target, { closeLabel = "Close", onLink = null } = {})
   let card = null;
   if (target.matches(".figure-card")) {
     card = target.cloneNode(true);
-    // propriétés de mise en page des étiquettes (non recopiées par cloneNode)
-    const originals = target.querySelectorAll(":scope > .figure-label");
-    card.querySelectorAll(":scope > .figure-label").forEach((label, i) => {
-      Object.assign(label, { matrix: originals[i].matrix, geometry: originals[i].geometry, basePx: originals[i].basePx,
-        metrics: originals[i].metrics, paragraph: originals[i].paragraph, baselineMark: label.querySelector(":scope > .figure-baseline") });
-    });
+    copyCard(target, card);
     card.classList.remove("centered");
     frame.append(card);
   } else {
