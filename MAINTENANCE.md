@@ -26,6 +26,11 @@ English.
   enough for the Claude CLI: it reads the `@path` mentions of the text it receives (a paper can hold them) and sends
   those files, so every launch of it sets `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` (`ai.CLAUDE_ENV`). Recheck at each SDK
   update: `tests/test_ai.py`, `FileMentions` (bundled CLI, fake local API, canary files).
+  Codex keeps tools of its own, removed by `providers.CODEX_NO_TOOLS` and `agents.enabled=false` (checked with
+  codex-cli 0.162.1 and a fake provider). Left after that, without access to files or network: questions to the user,
+  a clock, `apply_patch` (writing refused by the read-only sandbox; its error still tells whether a guessed line is in a
+  file) and, depending on the model, code mode. Recheck with a newer Codex. The user's `~/.codex/AGENTS.md` is still
+  sent: no setting turns it off without a separate `CODEX_HOME`, which would lose the sign-in.
 - **Keys and passwords** (Semantic Scholar, Gemini, Zotero, Claude/Codex accounts): the user is the one who
   creates them and pastes them into the settings. Never enter any, and never write any in the code, the logs or error
   messages.
