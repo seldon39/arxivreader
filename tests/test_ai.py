@@ -30,6 +30,13 @@ STRUCTURE = {"nodes": [{"id": "S1.Thm1", "kind": "lemma", "label": "Lemma 1.1", 
              "equations": {"S1.E1": {"label": "(1.1)", "owner": "S1.Thm1"}}, "toc": [], "bibliography": []}
 
 
+def setUpModule():
+    # dossier de travail de l'assistant (<bibliothèque>/ai), lu par ai à l'import : jamais dans celle du dépôt
+    patch = unittest.mock.patch.object(ai, "LIBRARY", pathlib.Path(tempfile.mkdtemp()))
+    patch.start()
+    unittest.addModuleCleanup(patch.stop)
+
+
 class AI(unittest.TestCase):
     def setUp(self):
         self.saved = (db.DB_PATH, db.LIBRARY, library.PAPERS, ai.stream_answer)

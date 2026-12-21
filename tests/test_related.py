@@ -295,6 +295,8 @@ class Related(unittest.TestCase):
 class SideLists(unittest.TestCase):
     """Proximité rapportée à la taille des listes ; travaux antérieurs (cités par le graphe) et dérivés (le citent)."""
 
+    setUp, tearDown = Related.setUp, Related.tearDown  # base temporaire : related.graph lit et crée ses tables
+
     def test_prior_and_derivative(self):
         def p(i, rel, cites, year):
             return {"id": i, "arxivId": None, "doi": None, "title": f"Paper about topic {i}", "year": year, "citations": cites, "authors": ["A. B"], "rel": rel}
