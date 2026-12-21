@@ -1731,6 +1731,8 @@ body.related-expanded { overflow: hidden; }
 /* sous le bouton de note de l'énoncé ou de la preuve (en haut à droite) */
 .ltx_theorem > .bm-ribbon, .ltx_proof > .bm-ribbon, .ltx_proof > .ltx_para:first-of-type > .bm-ribbon { top: 32px; right: -24px; }
 @media (max-width: 600px) { .bm-ribbon { right: -20px; } }
+/* section : elle s'étend déjà sur la marge ; ruban aligné sur ceux des paragraphes, jamais sous le volet */
+:is(.ltx_chapter, .ltx_section, .ltx_appendix, .ltx_bibliography, .ltx_subsection).bm-anchor > .bm-ribbon { right: calc(var(--paper-pad) - 28px); }
 .bookmark-list { display: grid; gap: 2px; }
 .bookmark-row { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px;
   background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
