@@ -247,6 +247,8 @@ def _pool_page(expression, ids, only_primary, sort, page, api_key):
             _pools[key] = entry = (now, entry[1], entry[2])  # lot consulté : gardé plus longtemps
     if entry is None:
         items, total = _fetch(expression, ids, "relevance" if sort == "profile" else sort, 0, size)
+        if not items and total:  # page vide passagère d'arXiv : pas gardée, la relance la redemande
+            raise SearchError("Réponse incomplète de l'API d'arXiv, relancez la recherche")
         if only_primary:
             items = [i for i in items if i["primary_category"] in only_primary]
         remember(items)
