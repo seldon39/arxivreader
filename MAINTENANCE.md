@@ -1146,7 +1146,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   `backups/arxivreader-YYYY-MM-DD.db`, 7 kept, vector cache left out; `ARXIVREADER_NO_SNAPSHOT` for tests), then prunes the
   feed. The check opens the file normally (not read-only, so that SQLite replays a leftover journal) and only a proven
   corruption (`malformed`, `not a database`, `corrupt`) sets the file aside as `backups/corrupt-<date>.db` and puts the
-  latest sound copy back (`recovery.json` says what happened, shown in Settings); a busy or unreadable database (rights,
+  latest sound copy back (`recovery.json` says what happened, shown in Settings). The copy is written and synced as
+  `arxivreader.db.restoring` before the damaged file is moved: a failed copy leaves it in place for the next start, and a
+  start interrupted between the two renames puts the ready copy in place. A busy or unreadable database (rights,
   disk) raises instead and is never moved. A database whose `PRAGMA user_version` is above `safety.DB_VERSION` is refused
   (`NewerLibrary`), never downgraded: raise `DB_VERSION` when a release changes the schema in a way the previous code
   could not read. Every `sqlite3.connect` of the code is `connect(timeout=30)` (`db.connect`, `safety.BUSY_TIMEOUT`): a

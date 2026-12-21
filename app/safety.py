@@ -71,39 +71,72 @@ def _refuse_newer(version):
             "app: nothing was changed.")
 
 
+def _set_aside_journals(db_path, folder, stamp):
+    """Journaux d'une base mise de côté : jamais à côté de la copie remise."""
+    for extra in ("-wal", "-shm", "-journal"):
+        side = Path(str(db_path) + extra)
+        if side.exists():
+            shutil.move(side, folder / f"corrupt-{stamp}{SUFFIX}{extra}")
+
+
+def _copy_synced(source, dest):
+    """Copie écrite à part, sur le disque, puis renommée : `dest` n'existe qu'entière."""
+    part = dest.with_name(dest.name + ".part")
+    try:
+        shutil.copyfile(source, part)
+        with open(part, "r+b") as file:
+            os.fsync(file.fileno())
+        os.replace(part, dest)
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
+
+
 def prepare(db_path):
     """Avant toute ouverture : refuse une base plus récente ; une base abîmée est mise de côté et remplacée par la
     dernière copie saine (sinon une base neuve). Renvoie le compte rendu de la récupération, ou None."""
     db_path = Path(db_path)
+    temp = db_path.with_name(db_path.name + ".restoring")  # copie saine, prête à prendre la place de la base
+    folder = backups_dir(db_path)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
     if not db_path.exists():
+        if temp.exists():  # arrêt entre la mise de côté et la mise en place : la copie est remise
+            version, ok = _check(temp)
+            if ok:
+                _refuse_newer(version)
+                folder.mkdir(parents=True, exist_ok=True)
+                _set_aside_journals(db_path, folder, stamp)
+                os.replace(temp, db_path)
+                return status(db_path)["recovery"]
         return None
     version, ok = _check(db_path)
     if ok:
         _refuse_newer(version)
+        temp.unlink(missing_ok=True)  # reste d'une restauration abandonnée : ne resservira pas
         return None
-    folder = backups_dir(db_path)
-    folder.mkdir(parents=True, exist_ok=True)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    aside = folder / f"corrupt-{stamp}{SUFFIX}"
-    shutil.move(db_path, aside)  # jamais effacée : l'utilisateur peut encore tenter de la réparer
-    for extra in ("-wal", "-shm", "-journal"):  # jamais un journal de l'ancienne base à côté de la copie remise
-        side = Path(str(db_path) + extra)
-        if side.exists():
-            shutil.move(side, folder / f"corrupt-{stamp}{SUFFIX}{extra}")
-    restored = None
+    # la copie est choisie et recopiée avant de toucher à la base abîmée : un échec la laisse en place
+    temp.unlink(missing_ok=True)
+    restored, unreadable = None, None
     for snapshot in _snapshots(db_path):
         try:
             version, ok = _check(snapshot)
-        except sqlite3.Error:
+        except sqlite3.Error as error:
+            unreadable = error
             continue  # copie illisible : la suivante
         if ok and version <= DB_VERSION:
-            temp = db_path.with_name(db_path.name + ".restoring")
-            shutil.copyfile(snapshot, temp)
-            os.replace(temp, db_path)  # atomique : jamais une base à moitié copiée
+            _copy_synced(snapshot, temp)
             restored = snapshot.name
             break
+    if restored is None and unreadable:
+        raise unreadable  # (disque plein, droits…) : rien n'est déplacé, nouvel essai au prochain démarrage
+    folder.mkdir(parents=True, exist_ok=True)
+    aside = folder / f"corrupt-{stamp}{SUFFIX}"
     report = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "aside": aside.name, "restored": restored}
-    (folder / RECOVERY).write_text(json.dumps(report), encoding="utf-8")
+    (folder / RECOVERY).write_text(json.dumps(report), encoding="utf-8")  # avant les renommages : gardé après un arrêt
+    shutil.move(db_path, aside)  # jamais effacée : l'utilisateur peut encore tenter de la réparer
+    _set_aside_journals(db_path, folder, stamp)
+    if restored:
+        os.replace(temp, db_path)  # atomique : jamais une base à moitié copiée
     log.warning("base abîmée mise de côté (%s) ; copie remise en place : %s", aside.name, restored or "aucune")
     return report
 
