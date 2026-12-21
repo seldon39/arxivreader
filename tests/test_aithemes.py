@@ -5,6 +5,7 @@ import asyncio
 import json
 import pathlib
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -173,9 +174,12 @@ class Route(unittest.TestCase):
         db.DB_PATH, db.LIBRARY = self.saved
 
     def keep(self):
+        # construit il y a une heure (heure UTC, comme built_at) : un graphe gardé plus de related.KEEP_DAYS jours est
+        # oublié, une date fixe ferait échouer le test passé ce délai
+        built = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - 3600))
         with db.connect() as connection:
             connection.execute("INSERT INTO related_graphs (arxiv_id, data, built_at) VALUES (?, ?, ?)",
-                               ("0806.2370", json.dumps(graph(built=None)), "2026-11-30 10:00:00"))
+                               ("0806.2370", json.dumps(graph(built=None)), built))
 
     def fake(self, text, seen=None):
         async def stream(system, prompt, model, *args, **kwargs):
