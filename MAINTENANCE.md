@@ -1125,7 +1125,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   one minute without a response): an import always goes to the background (`POST /api/papers`, update
   `POST /api/papers/{id}/refresh` tracked through `…/importing`), a server-side wait is capped at 45 s (`ensure_ready(..., timeout=45)`, also in `ai._other_version`: the question to the AI is silent until the prompt is built)
   and the page asks again; the arXiv API has a patient second attempt (`arxiv.api_get`, also for
-  `search._fetch`) but gives up at once when arXiv refuses requests; the daily feed comes from RSS, the rest (followed authors, journals, citations) in the background; the graph of related papers is
+  `search._fetch`) but gives up at once when arXiv refuses requests; Zotero's "Synchronise now" starts a thread
+  (`zotero.start`, followed by `zotero.js` on `GET /api/zotero`, which gets the error if it fails); the daily feed comes from RSS, the rest (followed authors, journals, citations) in the background; the graph of related papers is
   built in the background (`POST /api/related`, tracked by `GET /api/related/status`, stopped by `POST /api/related/cancel`:
   checkpoints `related._step` and `related._wait` between two requests); "Themes by AI" (`POST /api/related/themes`,
   up to ten minutes) streams NDJSON: an empty line every `main.THEMES_KEEPALIVE` seconds, then `{graph}` or

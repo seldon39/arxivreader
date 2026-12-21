@@ -58,6 +58,14 @@ export function zoteroSection({ key, save }) {
       if (state.running) polling = setTimeout(poll, 1500);
     }, () => {});
   };
+  // synchronisation demandée : faite en arrière-plan par le serveur, attendue même si les réglages sont fermés
+  const finished = async () => {
+    while (current.running) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      current = await api.zoteroStatus().catch(() => current);
+      draw();
+    }
+  };
   const run = async () => {
     running = true;
     draw();
@@ -65,8 +73,12 @@ export function zoteroSection({ key, save }) {
       const typed = key();
       await save(typed); // clé tapée puis bouton cliqué tout de suite : enregistrée d'abord
       current = await api.zoteroSync();
-      toast(held(current.report) ? t("zotero.heldToast") : t("zotero.done"));
-      if (changedHere(current.report)) dispatchEvent(new Event("arxivreader:library-refresh"));
+      await finished();
+      if (current.lastError) toast(zoteroError(current.lastErrorCode, current.lastError), { error: true });
+      else {
+        toast(held(current.report) ? t("zotero.heldToast") : t("zotero.done"));
+        if (changedHere(current.report)) dispatchEvent(new Event("arxivreader:library-refresh"));
+      }
     } catch (error) {
       if (error.code === "busy") toast(t("zotero.busy"));
       else toast(zoteroError(error.code, error.message), { error: true });
@@ -75,6 +87,7 @@ export function zoteroSection({ key, save }) {
     running = false;
     draw();
     lastSeen = current?.lastSync || lastSeen;
+    if (current?.running) poll(); // autre synchronisation en cours (« busy ») : suivie jusqu'à sa fin
   };
   draw();
   poll();

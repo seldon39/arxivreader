@@ -237,15 +237,36 @@ def sync(key, http=None, importer=None, careful=False):
     if not _lock.acquire(blocking=False):
         raise ZoteroError("busy", "Synchronisation déjà en cours")
     try:
-        _ensure()
-        client = Client(key, http)
-        try:
-            return _sync(client, importer or (lambda arxiv_id: library.import_paper(arxiv_id)), careful)
-        finally:
-            if http is None:
-                client.close()
+        return _locked_sync(key, http, importer, careful)
     finally:
         _lock.release()
+
+
+def _locked_sync(key, http=None, importer=None, careful=False):
+    _ensure()
+    client = Client(key, http)
+    try:
+        return _sync(client, importer or (lambda arxiv_id: library.import_paper(arxiv_id)), careful)
+    finally:
+        if http is None:
+            client.close()
+
+
+def start(key):
+    """Synchronisation demandée par la page, en arrière-plan (les imports durent : la requête n'attend pas) ; la page
+    suit status(). Faux si une autre est en cours."""
+    if not _lock.acquire(blocking=False):
+        return False
+
+    def run():
+        try:
+            _locked_sync(key)
+        except Exception as error:  # cause gardée (code traduit par la page), avant de rendre le verrou
+            record_error(*describe(error))
+        finally:
+            _lock.release()
+    threading.Thread(target=run, daemon=True).start()
+    return True
 
 
 def _massive(count, total):
@@ -609,11 +630,12 @@ def _save(items, results, who, report, unlinked):
 
 
 def status():
+    running = _lock.locked()  # lu d'abord : « terminée » garantit que le résultat lu ensuite est le sien
     settings = db.get_settings()
     return {"connected": bool(settings.get("zoteroApiKey")), "user": settings.get("zoteroUserName") or "",
             "lastSync": settings.get("zoteroLastSync") or "", "lastError": settings.get("zoteroLastError") or "",
             "lastErrorCode": settings.get("zoteroLastErrorCode") or "",
-            "report": settings.get("zoteroReport") or None, "running": _lock.locked()}
+            "report": settings.get("zoteroReport") or None, "running": running}
 
 
 def describe(error):

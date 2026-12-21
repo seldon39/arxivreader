@@ -1,12 +1,18 @@
 """Synchronisation avec Zotero : un faux Zotero en mémoire (API web v3, ce que l'application en utilise)."""
 
+import json
 import pathlib
 import re
+import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
-from app import db, folders, zotero
+from fastapi.testclient import TestClient
+
+from app import db, folders, main, zotero
 
 
 class Answer:
@@ -407,6 +413,95 @@ class Sync(unittest.TestCase):
         self.assertEqual(zotero.arxiv_of({"DOI": "10.48550/arXiv.1003.2523"}), "1003.2523")
         self.assertEqual(zotero.arxiv_of({"extra": "tex.ids: x\narXiv: math/0404494"}), "math/0404494")
         self.assertIsNone(zotero.arxiv_of({"title": "A book", "url": "https://example.org/arxiv"}))
+
+
+class ManualSync(unittest.TestCase):
+    """« Synchroniser maintenant » : la requête répond tout de suite, la synchronisation continue en arrière-plan."""
+
+    def setUp(self):
+        self.saved = (db.DB_PATH, db.LIBRARY)
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        db.DB_PATH, db.LIBRARY = tmp / "test.db", tmp
+        db.init()
+        db.save_settings({"zoteroApiKey": "a" * 24})
+        self.client = TestClient(main.app, base_url=f"http://{main.HOST}:{main.PORT}")
+
+    def tearDown(self):
+        db.DB_PATH, db.LIBRARY = self.saved
+
+    def finished(self):
+        for _ in range(500):
+            status = self.client.get("/api/zotero").json()
+            if not status["running"]:
+                return status
+            time.sleep(0.01)
+        self.fail("synchronisation toujours en cours")
+
+    def test_answers_before_the_end(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def slow(client, importer, careful):
+            release.wait(3)
+            raise zotero.ZoteroError("key", "refusée")
+        with mock.patch.object(zotero, "_sync", slow):
+            answer = self.client.post("/api/zotero/sync", json={})
+            self.assertEqual((answer.status_code, answer.json()["running"]), (200, True))
+            busy = self.client.post("/api/zotero/sync", json={})
+            self.assertEqual((busy.status_code, busy.json()["code"]), (409, "busy"))
+            release.set()
+            status = self.finished()
+        self.assertEqual((status["lastErrorCode"], status["lastError"]), ("key", "refusée"))
+
+    def test_page_follows_the_sync_until_its_end(self):
+        """Les réglages (static/js/zotero.js) : message et bibliothèque rechargée à la fin seulement ; synchronisation
+        déjà en cours : suivie, le bouton revient."""
+        source = (pathlib.Path(__file__).resolve().parent.parent / "static/js/zotero.js").read_text(encoding="utf-8")
+        module = re.sub(r"^import .*$", "", source, flags=re.M).replace("export ", "")
+        script = """
+const log = [];
+let states = [];
+const api = {
+  zoteroStatus: async () => states.length > 1 ? states.shift() : states[0],
+  zoteroSync: async () => { if (busy) throw { code: "busy" }; return { running: true, lastError: "old" }; },
+};
+const h = (tag, attrs = {}, ...children) => ({ attrs, children, replaceChildren() {} });
+const t = (key) => key, tn = t;
+const toast = (message) => log.push(message);
+const realTimeout = setTimeout;
+globalThis.setTimeout = (fn) => realTimeout(fn, 0);
+globalThis.dispatchEvent = (event) => log.push(event.type);
+const document = { documentElement: {} };
+let busy = false;
+""" + module + """
+const flush = () => new Promise((resolve) => realTimeout(resolve, 30));
+const tried = async (answers, isBusy) => {
+  states = [{ running: false }];
+  let button;
+  const box = zoteroSection({ key: () => "a".repeat(24), save: async () => {} });
+  box.replaceChildren = (...parts) => { button = parts.at(-1).children[0]; };
+  box.isConnected = true;
+  await flush();
+  states = answers; busy = isBusy; log.length = 0;
+  box.redraw();
+  button.attrs.onclick();
+  await flush();
+  return { log: [...log], disabled: button.attrs.disabled, label: button.children[0] };
+};
+(async () => {
+  const running = { running: true }, done = { running: false, lastError: "", report: { fromZotero: 1 } };
+  const failed = { running: false, lastError: "x", lastErrorCode: "network" };
+  console.log(JSON.stringify([await tried([running, running, done], false), await tried([running, failed], false),
+                              await tried([running, running, done], true)]));
+})();
+"""
+        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, encoding="utf-8", check=True)
+        success, failure, busy = json.loads(out.stdout)
+        self.assertEqual(success["log"], ["zotero.done", "arxivreader:library-refresh"])
+        self.assertEqual(failure["log"], ["zotero.err.unexpected"])
+        self.assertEqual(busy["log"], ["zotero.busy"])
+        for seen in (success, failure, busy):
+            self.assertEqual((seen["disabled"], seen["label"]), (False, "zotero.syncNow"))
 
 
 if __name__ == "__main__":

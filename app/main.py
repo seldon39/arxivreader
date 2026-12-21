@@ -1910,19 +1910,14 @@ def zotero_status():
 
 
 @app.post("/api/zotero/sync")
-async def zotero_sync():
-    """Synchronisation demandée (bouton des réglages) ; l'erreur est aussi gardée pour l'état affiché."""
+def zotero_sync():
+    """Synchronisation demandée (bouton des réglages), lancée en arrière-plan : la page suit GET /api/zotero."""
     key = db.get_settings().get("zoteroApiKey")
     if not key:
         return JSONResponse({"code": "no-key", "error": "Pas de clé Zotero"}, status_code=400)
-    try:
-        report = await run_in_threadpool(zotero.sync, key)
-    except Exception as error:  # cause gardée (code traduit par la page) et renvoyée
-        code, message = zotero.describe(error)
-        if code != "busy":
-            zotero.record_error(code, message)
-        return JSONResponse({"code": code, "error": message}, status_code=409 if code == "busy" else 502)
-    return {**zotero.status(), "report": report}
+    if not zotero.start(key):
+        return JSONResponse({"code": "busy", "error": "Synchronisation déjà en cours"}, status_code=409)
+    return zotero.status()
 
 
 @app.get("/api/settings")
