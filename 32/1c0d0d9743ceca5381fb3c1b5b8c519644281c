@@ -1,0 +1,21 @@
+app/feed.py
+  s_a838f9eccd6db6::t_5f7f70addf0c9f 148-156,169
+tests/test_alerts.py
+  s_a838f9eccd6db6::t_057b857b8d1f13 9,73-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "321c0d0d9743ceca5381fb3c1b5b8c519644281c",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
