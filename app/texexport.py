@@ -260,7 +260,7 @@ class Lines:
 
 # ---------- Où une ligne peut être ajoutée (source d'origine, commentaires compris) ----------
 
-SCAN = re.compile(r"%|\\verb(?![A-Za-z])\*?|\\lstinline(?![A-Za-z])|\\begin\s*\{([^{}]*)\}|\\end\s*\{([^{}]*)\}|\\\[|\\\]|\\\(|\\\)|\$\$|\$"
+SCAN = re.compile(r"%|\\verb(?![A-Za-z])\*?|\\begin\s*\{([^{}]*)\}|\\end\s*\{([^{}]*)\}|\\\[|\\\]|\\\(|\\\)|\$\$|\$"
                   r"|\\([A-Za-z@]+)|\\.|[{}\[\]]", re.S)
 # définition d'une macro : son nom n'est pas un emploi
 DEFINING = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|[egx]?def|let)\*?\s*\{?\s*$")
@@ -268,6 +268,11 @@ DEFINING = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|[egx
 IN_DEFINITION = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|[egx]?def)\*?\s*\{?\s*\\[A-Za-z@]+\s*\}?\s*"
                            r"(?:\[[^\]]*\]\s*)*(?:#\d\s*)*\{[^{}]*$")
 LIST_ITEMS = {"item", "bibitem"}
+# commandes dont un argument est pris tel quel (% $ { } [ sans effet) : \url{…%20…}, \Verb|{|, \mintinline{py}{a % b}
+LITERAL = {"url", "nolinkurl", "path", "href", "lstinline", "mintinline", "Verb"}
+# titre en début de ligne : aucune accolade ni crochet ne reste ouvert jusque-là (filet si l'un a été mal compté)
+SECTION_LINE = re.compile(r"\s*\\(?:part|chapter|section|subsection|subsubsection)\*?\s*[\[{]")
+FAR_CLIMB = 30  # lignes remontées pour une note en marge au-delà desquelles sa place est dite approximative
 # macros de l'auteur qui ouvrent ou ferment un environnement (\newcommand{\be}{\begin{equation}}, \def\ee{\end{equation}})
 ALIAS = re.compile(r"\\(?:(?:(?:re|provide)?newcommand|DeclareRobustCommand)\*?\s*\{?\s*\\([A-Za-z@]+)\s*\}?\s*(?:\[[^\]]*\]\s*){0,2}"
                    r"|[egx]?def\s*\\([A-Za-z@]+)\s*(?:#\d\s*)*)"
@@ -286,6 +291,44 @@ def aliases(text):
     return found
 
 
+def _group_end(line, pos):
+    """Position après le groupe {…} ou […] ouvert en `pos`, ou -1 s'il ne se ferme pas sur la ligne."""
+    closing, depth = "}" if line[pos] == "{" else "]", 0
+    for found in re.compile(r"\\.|[{}\]]").finditer(line, pos + 1):
+        token = found.group()
+        if token == closing and depth == 0:
+            return found.end()
+        depth += {"{": 1, "}": -1}.get(token, 0)
+    return -1
+
+
+def _literal_end(word, line, pos):
+    """Position après l'argument littéral de \\`word` (LITERAL) qui commence en `pos` ; `pos` s'il n'y en a pas sur la
+    ligne (définition de la commande, \\path de TikZ, adresse coupée sur deux lignes…)."""
+    def skip(at):
+        return len(line) - len(line[at:].lstrip())
+    at = skip(pos)
+    verbatim = word in ("lstinline", "mintinline", "Verb")
+    if (verbatim or word == "href") and line[at:at + 1] == "[":
+        at = _group_end(line, at)
+        if at < 0:
+            return pos
+        at = skip(at)
+    if word == "mintinline":  # {langage}, puis le code
+        end = _group_end(line, at) if line[at:at + 1] == "{" else -1
+        if end < 0:
+            return pos
+        at = skip(end)
+    char = line[at:at + 1]
+    if char == "{":
+        end = _group_end(line, at)
+        return end if end >= 0 else pos
+    if word == "href" or not char or char.isalnum() or char in "\\}]%#[(,.{" or (not verbatim and char not in "|!+=\"/;:"):
+        return pos
+    end = line.find(char, at + 1)
+    return end + 1 if end >= 0 else (len(line) if verbatim else pos)
+
+
 def scan(text, body_from_start, macros=None):
     """Pour chaque ligne i (et la fin du fichier) : (commentaire possible avant la ligne i, note en marge possible
     avant la ligne i). Commentaire : hors verbatim. Note en marge : de plus dans le corps du document, hors formule,
@@ -297,6 +340,7 @@ def scan(text, body_from_start, macros=None):
     states = []
     verbatim, envs, braces, brackets = None, [], 0, 0
     lists = []  # listes ouvertes : premier \item vu ?
+    opened = []  # (environnement, crochets ouverts à son \begin) : « [0,1) » en tête de formule ne reste pas ouvert
     display = inline = dollars = False
     body = body_from_start
 
@@ -306,8 +350,10 @@ def scan(text, body_from_start, macros=None):
 
     pending = False  # « \begin{…} » vu : un « [ » qui suit ouvre son argument optionnel
     for index in range(len(lines)):
-        states.append((verbatim is None, safe()))
         line = lines.content(index)
+        if verbatim is None and not envs and SECTION_LINE.match(line):
+            braces = brackets = 0
+        states.append((verbatim is None, safe()))
         pos = 0
         if verbatim is not None:
             found = re.search(r"\\end\s*\{" + re.escape(verbatim) + r"\}", line)
@@ -325,7 +371,7 @@ def scan(text, body_from_start, macros=None):
             pos = match.end()
             if token == "%":
                 break
-            if token.startswith("\\verb") or token == "\\lstinline":
+            if token.startswith("\\verb"):
                 if pos >= len(line):
                     break
                 closing = "}" if line[pos] == "{" else line[pos]
@@ -335,6 +381,9 @@ def scan(text, body_from_start, macros=None):
             begin, finish = match.group(1), match.group(2)
             word = match.group(3)
             if word is not None:
+                if word in LITERAL:
+                    pos = _literal_end(word, line, pos)
+                    continue
                 if word in LIST_ITEMS:
                     if lists:
                         lists[-1] = True
@@ -354,6 +403,7 @@ def scan(text, body_from_start, macros=None):
                         break
                     pos += found.end()
                     continue
+                opened.append((name, brackets))
                 if name == "document":
                     body = True
                 elif name.rstrip("*") in MATH or name.rstrip("*") in BOXES:
@@ -364,6 +414,11 @@ def scan(text, body_from_start, macros=None):
                 continue
             if finish is not None:  # \end{…}
                 name = finish.strip()
+                for at in range(len(opened) - 1, -1, -1):
+                    if opened[at][0] == name:
+                        brackets = opened[at][1]
+                        del opened[at:]
+                        break
                 if name == "document":
                     body = False
                 elif name in envs:
@@ -1851,6 +1906,8 @@ class Plan:
                 entry["todoLine"] = None
                 continue
             if not entry.get("statement") and line != entry["line"]:
+                if entry["line"] - line > FAR_CLIMB:
+                    self._place(entry, entry["file"], line, "approx")
                 entry["line"] = line  # note en marge remontée avant la formule, la boîte… : le commentaire avec elle
             entry["todoLine"] = line
             entry["short"] = self._short(entry, self.known)

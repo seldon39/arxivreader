@@ -697,6 +697,25 @@ class Safety(unittest.TestCase):
         states = texexport.scan(text, True, macros)
         self.assertEqual([i for i, s in enumerate(states) if not s[1]], [2, 4, 7, 9])
 
+    def test_literal_arguments_and_intervals_leave_nothing_open(self):
+        for line in (r"See \url{http://example.org/data%20set}.", r"\href{http://x.org/a%20b}{a link}", r"\path{a%b}",
+                     r"\href[page=2]{x.pdf#%}{t}", r"\nolinkurl{a%b}", r"\url|a{b%|", r"\mintinline{python}{a % b}",
+                     r"\mintinline[fontsize=\small]{python}{$}", r"\mintinline{c}|{%|", r"\Verb|{|",
+                     r"\Verb[commandchars=\\\{\}]|$|", r"\emph{\lstinline[language=C]|a|}", r"\lstinline[language=C]{%}"):
+            self.assertTrue(texexport.scan(line, True)[-1][1], line)
+        # ce qui suit l'argument est lu comme avant ; définition de la commande et \path de TikZ inchangés
+        self.assertFalse(texexport.scan(r"\url{a%b} \footnote{open", True)[-1][1])
+        self.assertFalse(texexport.scan(r"\href{a%b}{open", True)[-1][1])
+        self.assertTrue(texexport.scan(r"\renewcommand{\url}[1]{#1} \def\path#1{#1}", True)[-1][1])
+        self.assertFalse(texexport.scan(r"\path[draw] (0,0) node {open", True)[-1][1])
+        for text in ("\\begin{equation}\n[0,1) \\ni x\n\\end{equation}\nafter",
+                     "\\begin{align*}\n\\begin{cases}\n[0,1) & x\n\\end{cases}\n\\end{align*}\nafter"):
+            self.assertTrue(texexport.scan(text, True)[-1][1], text)
+        # filet : un titre de section referme ce qui aurait été mal compté
+        states = texexport.scan("{\n\\section{Next}\ntext", True)
+        self.assertEqual([s[1] for s in states], [True, True, True, True])
+        self.assertFalse(texexport.scan("{\nwords\ntext", True)[-1][1])
+
 
 class Copy(Setup):
     def test_zip_layout_skipped_files_and_originals_unchanged(self):
@@ -960,6 +979,25 @@ class Fixes(Setup):
     def with_sync(self, pid, sync):
         (library.paper_dir(pid) / texfile.SYNCTEX).write_bytes(b"")
         return mock.patch.object(texexport.synctex, "load", lambda *a, **k: sync)
+
+    def test_margin_note_stays_after_a_url_with_a_percent_sign(self):
+        (self.project / "main.tex").write_text(
+            "\\documentclass{article}\n\\begin{document}\nSee \\url{http://example.org/data%20set} first.\n\n"
+            "Some uniquely placed words in the text.\n\\end{document}\n", encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        self.pdf_note(pid, "uniquely placed words in the text", "After the address")
+        self.assertEqual(todo_before(self.annotated("todo", "main.tex"), "After the address"),
+                         "Some uniquely placed words in the text.")
+
+    def test_far_climb_said_approximate(self):
+        body = "\\begin{figure}\n" + "\n" * texexport.FAR_CLIMB + "words far inside the float\n\\end{figure}\n"
+        (self.project / "main.tex").write_text("\\documentclass{article}\n\\begin{document}\n" + body
+                                               + "\\end{document}\n", encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        self.pdf_note(pid, "words far inside the float", "Far note")
+        entry = texexport.plan_json(pid, "todo", "en")[0]
+        self.assertEqual((entry["precision"], entry["title"].endswith("approximate location")), ("approx", True))
+        self.assertEqual(texexport.plan_json(pid, "comments", "en")[0]["precision"], "exact")
 
     def test_ai_origin_in_margin_note(self):
         pid = self.import_without_tex()
