@@ -647,6 +647,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   categories kept), used by the feed (`score_items`), the search for recent papers
   (`profile.followed_author_papers`, which no longer compares full names for equality: "George M. Marinescu" is "George Marinescu") and the alerts (`alerts._who`, `forget_unfollowed`). Any new way of
   recognizing a followed author goes through it. Categories normalized as arXiv writes them (`profile.clean_category`).
+- Citation alerts (`citations.check`): the setting `citations.polled` lists the reader's papers ("My papers") whose
+  citations have been read once; at a paper's first reading its existing citations are shown in the feed but marked seen
+  and not announced (unless they also cite a paper already polled). Without any such paper nothing is recorded.
 
 - Assistant and documents without text or too long: a scanned PDF (`ai.without_text`) sends the pages around the
   question as JPEG (7 before, 3 after, 12 MB at most: the furthest ones left out); a document beyond

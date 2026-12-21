@@ -3,8 +3,8 @@
 Une fois par jour au plus (en même temps que la vérification des auteurs suivis), les articles qui
 citent ceux du profil (« Mes articles ») sont demandés à Semantic Scholar. Un article jamais vu est
 ajouté au feed (section « Citent vos articles »), compte dans la pastille du feed jusqu'à ce qu'il ait
-été affiché, et déclenche une notification macOS (réglage « notifyCitations »). Au tout premier passage,
-les citations déjà connues sont retenues sans être annoncées.
+été affiché, et déclenche une notification macOS (réglage « notifyCitations »). Au premier passage d'un de
+vos articles, les citations déjà connues sont retenues sans être annoncées.
 """
 
 import json
@@ -74,6 +74,12 @@ def check(api_key=None, force=False):
     if not force and time.time() - (settings.get("citations.checked") or 0) < EVERY:
         return []
     mine = my_papers()
+    if not mine:
+        return []  # rien n'est enregistré : « Mes articles » rempli, la vérification suivante a lieu aussitôt
+    polled = settings.get("citations.polled")  # vos articles dont les citations ont déjà été relevées
+    if polled is None:  # réglages d'avant « citations.polled » : liste connue vide, rien n'a encore été relevé
+        polled = [p["key"] for p in mine] if settings.get("citations.known") else []
+    polled, announced = set(polled), set()  # announced : citants d'un article déjà relevé
     found = {}  # clé → (titre, auteurs, vos articles cités)
     for i, paper in enumerate(mine):
         if alerts.stop.is_set():
@@ -91,16 +97,17 @@ def check(api_key=None, force=False):
                 entry = found.setdefault(key, {"key": key, "title": feed.tex_text(other.get("title")), "cites": [],
                                                "authors": [a.get("name", "") for a in other.get("authors") or []]})
                 entry["cites"].append(paper["label"])
+                if paper["key"] in polled:
+                    announced.add(key)
     with alerts._lock:
-        settings = db.get_settings()
-        first = "citations.known" not in settings
-        known = set(settings.get("citations.known") or [])
-        new = [entry for key, entry in found.items() if key not in known]
-        db.save_settings({"citations.known": sorted(known | set(found)), "citations.checked": time.time()})
-    if first:
-        # premier passage : l'existant est affiché dans le feed, mais ni annoncé ni compté comme nouveau
-        alerts.mark_seen(list(found))
-        return []
+        known = set(db.get_settings().get("citations.known") or [])
+        fresh = [key for key in found if key not in known]
+        new = [found[key] for key in fresh if key in announced]
+        db.save_settings({"citations.known": sorted(known | set(found)), "citations.checked": time.time(),
+                          "citations.polled": sorted(polled | {p["key"] for p in mine})})
+    # article relevé pour la première fois : l'existant est affiché dans le feed, mais ni annoncé ni compté nouveau
+    if quiet := [key for key in fresh if key not in announced]:
+        alerts.mark_seen(quiet)
     if new and settings.get("notifyCitations", True) is not False:
         notify(new)
     return new

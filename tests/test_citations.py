@@ -49,6 +49,44 @@ class Citations(unittest.TestCase):
         citations.check(force=True)
         self.assertEqual(len(self.notified), 1)  # notification désactivée
 
+    def forget_my_papers(self):
+        for item in profile.list_items():
+            profile.remove_item(item["id"])
+
+    def test_profile_filled_after_the_first_pass(self):
+        """Première vérification avant tout « Mes articles » : les citations existantes ne sont pas annoncées ensuite."""
+        self.forget_my_papers()
+        self.assertEqual(citations.check(force=True), [])
+        profile.add_item("mine", "My first paper", ref="2601.00001")
+        self.assertEqual(citations.check(), [])  # aussitôt (la vérification vide ne compte pas), sans rien annoncer
+        self.assertEqual((self.notified, alerts.unseen()), ([], []))
+        self.assertIn("2610.00001", {i["key"] for i in feed.list_items("arxiv")})
+
+    def test_paper_added_later_keeps_its_old_citations_quiet(self):
+        citations.check(force=True)
+        alerts.unseen()
+        profile.add_item("mine", "My third paper", ref="2601.00003")
+        self.citing["ArXiv:2601.00003"] = [paper("old", "An old citation", "2501.00001")]
+        self.citing["ArXiv:2601.00001"].append(paper("new", "New, citing both", "2610.00009"))
+        self.citing["ArXiv:2601.00003"].append(paper("new", "New, citing both", "2610.00009"))
+        new = citations.check(force=True)
+        self.assertEqual([n["key"] for n in new], ["2610.00009"])  # cite aussi un article déjà suivi : annoncé
+        self.assertEqual(alerts.unseen(), ["2610.00009"])
+        self.citing["ArXiv:2601.00003"].append(paper("later", "Later citation", "2610.00010"))
+        self.assertEqual([n["key"] for n in citations.check(force=True)], ["2610.00010"])
+
+    def test_library_from_before_the_polled_setting(self):
+        """Réglages d'une version précédente : liste connue non vide, les articles actuels comptent comme relevés ;
+        liste vide (vérification faite sans « Mes articles »), rien n'est annoncé."""
+        db.save_settings({"citations.known": ["2610.00001"]})
+        self.assertEqual([n["key"] for n in citations.check(force=True)], ["s2:b"])
+        self.notified.clear()
+        with db.connect() as connection:
+            connection.execute("DELETE FROM settings WHERE key = 'citations.polled'")
+        db.save_settings({"citations.known": []})
+        self.assertEqual(citations.check(force=True), [])
+        self.assertEqual(self.notified, [])
+
 
 if __name__ == "__main__":
     unittest.main()
