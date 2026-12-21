@@ -3,6 +3,7 @@
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -453,6 +454,7 @@ class ManualSync(unittest.TestCase):
             status = self.finished()
         self.assertEqual((status["lastErrorCode"], status["lastError"]), ("key", "refusée"))
 
+    @unittest.skipUnless(shutil.which("node"), "Node absent")
     def test_page_follows_the_sync_until_its_end(self):
         """Les réglages (static/js/zotero.js) : message et bibliothèque rechargée à la fin seulement ; synchronisation
         déjà en cours : suivie, le bouton revient."""
