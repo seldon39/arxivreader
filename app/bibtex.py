@@ -35,6 +35,8 @@ MATH = re.compile(r"\$\$.+?\$\$|\$.+?\$|\\\(.+?\\\)|\\\[.+?\\\]", re.S)
 JOURNAL = re.compile(r"^(?P<journal>[^\d]*?[^\d\s,])[\s,]+(?P<volume>\d{1,4})\s*(?:\((?P<year>(?:19|20)\d\d)\))?\s*,?\s*"
                      r"(?:(?:no\.?|issue|n°)\s*\d+\s*,?\s*)?(?P<pp>pp?\.\s*)?(?P<pages>\d+(?:\s*[-–—]+\s*\d+)?)?"
                      r"\s*(?:\((?P<year2>(?:19|20)\d\d)\))?\.?$", re.I)
+# mention du tome restée au bout du nom de la revue (« J. Geom. Anal., vol. 30 ») ; « t » seul exige son point
+VOLUME_WORD = re.compile(r"(?:^|[\s,]+)(?:vol(?:ume)?\.?|tome|band|bd\.?|t\.)$", re.I)
 YEAR_LIKE = re.compile(r"^(?:19|20)\d\d$")
 NOT_PUBLISHED = re.compile(r"submitted|preprint|to appear|accepted|in press|forthcoming|arxiv|soumis|à paraître", re.I)
 
@@ -185,7 +187,8 @@ def _journal(text):
     if not text or NOT_PUBLISHED.search(text) or not re.search(r"\d", text):
         return None
     found = JOURNAL.match(text)
-    if not found or not re.search(r"[A-Za-z]{2}", found.group("journal")):
+    journal = VOLUME_WORD.sub("", found.group("journal")).rstrip(" ,") if found else ""
+    if not re.search(r"[A-Za-z]{2}", journal):
         return None
     pages = found.group("pages")
     if pages and not (found.group("pp") or re.search(r"\D", pages) or not YEAR_LIKE.match(pages)):
@@ -194,7 +197,7 @@ def _journal(text):
     if not pages and not year:
         return None
     pages = re.sub(r"\s*[-–—]+\s*", "--", pages) if pages else None
-    return found.group("journal").strip(), found.group("volume"), year, pages, text
+    return journal, found.group("volume"), year, pages, text
 
 
 def entry(paper, s2=None, key=None):
