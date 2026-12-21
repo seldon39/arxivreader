@@ -1,0 +1,21 @@
+app/profile.py
+  s_a838f9eccd6db6::t_089e59ff1b1013 96
+tests/test_versions.py
+  s_a838f9eccd6db6::t_a78a4e64beb0c3 435-437
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2b74acebd1359bdafe060f40eb02a1e965d77c1a",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
