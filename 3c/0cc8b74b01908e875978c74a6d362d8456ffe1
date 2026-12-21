@@ -1,0 +1,25 @@
+app/notesync.py
+  s_a838f9eccd6db6::t_da35bb9c42902f 296
+app/zotero.py
+  s_a838f9eccd6db6::t_ef0ffbdeab382c 25
+tests/test_ai_honesty.py
+  s_a838f9eccd6db6::t_67c92d03ebf279 12
+tests/test_versions.py
+  s_a838f9eccd6db6::t_c9ce2897ed6946 1086-1087
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3c0cc8b74b01908e875978c74a6d362d8456ffe1",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
