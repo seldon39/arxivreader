@@ -22,7 +22,7 @@ import httpx
 from starlette.concurrency import run_in_threadpool
 
 from . import db, folders, library
-from .arxiv import ArxivError, parse_arxiv_id, paper_key, with_retry
+from .arxiv import ArxivError, parse_arxiv_id, with_retry
 from .config import USER_AGENT
 
 API = "https://api.zotero.org"

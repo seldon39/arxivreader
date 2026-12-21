@@ -10,12 +10,16 @@ const versioned = (id) => (reading.get(id) ? { "X-ArXivReader-Version": String(r
 
 function failure(status, data) {
   const stale = data?.detail === "stale_version";
-  const error = new Error(stale ? t("reader.stale") : (data && (data.error || data.detail)) || `HTTP ${status}`);
+  const expired = status === 403 && data === "Forbidden token"; // page ouverte sans le jeton de la session du serveur
+  const error = new Error(stale ? t("reader.stale") : expired ? t("error.sessionExpired") : (data && (data.error || data.detail)) || `HTTP ${status}`);
   error.status = status;
   if (stale) error.code = "stale_version";
   else if (data && typeof data.code === "string") error.code = data.code; // cause précise (traduite par la page)
   return error;
 }
+
+// Corps d'une réponse : JSON, sinon texte (« Forbidden token », page d'erreur)
+const bodyOf = (response) => ((response.headers.get("content-type") || "").includes("application/json") ? response.json() : response.text());
 
 // `keepalive` : l'envoi se termine même si la page se ferme (position de lecture)
 // `signal` : AbortController de la page (demande longue qu'elle peut abandonner)
@@ -28,8 +32,7 @@ async function request(method, url, body, headers = {}, { keepalive = false, sig
     options.body = JSON.stringify(body);
   }
   const response = await fetch(url, options);
-  const type = response.headers.get("content-type") || "";
-  const data = type.includes("application/json") ? await response.json() : await response.text();
+  const data = await bodyOf(response);
   if (!response.ok) throw failure(response.status, data);
   return data;
 }
@@ -51,7 +54,7 @@ async function texJob(started) {
 async function relatedThemes(arxivId, model, language, signal) {
   const response = await fetch("/api/related/themes", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ arxivId, model, language }), signal });
-  if (!response.ok) throw failure(response.status, await response.json().catch(() => ({})));
+  if (!response.ok) throw failure(response.status, await bodyOf(response).catch(() => ({})));
   const last = (await response.text()).split("\n").filter((line) => line.trim()).pop();
   let data;
   try { data = JSON.parse(last); } catch { data = null; } // pas de ligne, ou flux coupé en pleine ligne
@@ -65,8 +68,8 @@ async function relatedThemes(arxivId, model, language, signal) {
 async function uploadPdf(file, { check = false } = {}) {
   const response = await fetch(`/api/papers/pdf${check ? "?check=1" : ""}`, { method: "POST", body: file,
     headers: { "Content-Type": "application/pdf", "X-Filename": encodeURIComponent(file.name || "document.pdf") } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+  const data = await bodyOf(response).catch(() => ({}));
+  if (!response.ok) throw failure(response.status, data);
   return data;
 }
 
@@ -187,7 +190,7 @@ export async function streamAI(paperId, body, onEvent, signal) {
   const response = await fetch(`/api/papers/${encodeURIComponent(paperId)}/ai`, {
     method: "POST", headers: { "Content-Type": "application/json", ...versioned(paperId) }, body: JSON.stringify(body), signal,
   });
-  if (!response.ok) throw failure(response.status, await response.json().catch(() => ({})));
+  if (!response.ok) throw failure(response.status, await bodyOf(response).catch(() => ({})));
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

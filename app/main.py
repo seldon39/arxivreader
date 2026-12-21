@@ -9,8 +9,8 @@ import logging
 import mimetypes
 import os
 import re
+import secrets
 import signal
-import logging
 import threading
 import time
 import unicodedata
@@ -45,6 +45,8 @@ for _type, _extensions in {"text/javascript": (".js", ".mjs"), "text/css": (".cs
 ALLOWED_HOSTS = {f"{HOST}:{PORT}", f"localhost:{PORT}"}
 ALLOWED_ORIGINS = {f"http://{h}" for h in ALLOWED_HOSTS}
 TOKEN_COOKIE = "arxivreader"
+CODE_SECONDS = 30  # le temps qu'un navigateur démarre
+_codes = {}  # code à usage unique (« /?c= », lanceur ./arxivreader) : fin de validité
 PAPER_ID = re.compile(r"[A-Za-z0-9.\-_]+")          # comparés en entier (fullmatch)
 ASSET_NAME = re.compile(r"[0-9a-f]{16}(\.[a-z]+)?")
 
@@ -81,6 +83,11 @@ async def lifespan(_app):
     providers.forget_gemini_cli()
     ai.stop_running()
     library.clean_cache()
+    texfile.resume()
+    # fenêtre du Terminal fermée (./arxivreader) : même arrêt que Ctrl+C, sinon TeX et LaTeXML continueraient
+    if hasattr(signal, "SIGHUP") and threading.current_thread() is threading.main_thread() \
+            and signal.getsignal(signal.SIGHUP) == signal.SIG_DFL:  # ignoré (nohup) : laissé ignoré
+        signal.signal(signal.SIGHUP, lambda *_: os.kill(os.getpid(), signal.SIGTERM))
     # copie du jour, hors de la boucle d'événements (ARXIVREADER_NO_SNAPSHOT=1 pour la couper ; la version d'essai,
     # lancée avec ARXIVREADER_NO_ALERTS, garde la sienne : sa bibliothèque est à part)
     # puis l'élagage du feed, dans le même fil et après la copie : les deux sur la base en même temps se disputeraient
@@ -96,6 +103,7 @@ async def lifespan(_app):
     if os.environ.get("ARXIVREADER_WATCH_PARENT"):
         threading.Thread(target=_watch_parent, args=(os.getppid(),), daemon=True).start()
     yield
+    texfile.stop_all()  # TeX et LaTeXML en cours (dans leur propre groupe : ils survivraient au serveur)
     await bookjob.stop_all()  # livre : relectures, résumés des chapitres en cours arrêtés (chapitres finis gardés)
     if syncing:
         zotero.stop.set()  # la synchronisation en cours s'arrête à l'étape suivante
@@ -165,9 +173,10 @@ async def local_only(request: Request, call_next):
         if given is not None:
             if not _same_token(given):
                 return PlainTextResponse("Forbidden token", status_code=403)
-            response = RedirectResponse("/", status_code=303)
-            response.set_cookie(TOKEN_COOKIE, TOKEN, httponly=True, samesite="strict", path="/")
-            return response
+            return _with_cookie()
+        code = request.query_params.get("c") if request.url.path == "/" else None
+        if code is not None:  # code périmé ou déjà servi : la page sans cookie (elle dit que la session a expiré)
+            return _with_cookie() if _codes.pop(code, 0) > time.monotonic() else RedirectResponse("/", status_code=303)
         if request.url.path.startswith("/api/"):
             sent = request.cookies.get(TOKEN_COOKIE) or request.headers.get("x-arxivreader-token") or ""
             if not _same_token(sent):
@@ -193,6 +202,12 @@ async def local_only(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     if request.url.path == "/" or request.url.path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+def _with_cookie():
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(TOKEN_COOKIE, TOKEN, httponly=True, samesite="strict", path="/")
     return response
 
 
@@ -385,6 +400,18 @@ class OnboardingApply(BaseModel):
     categories: list[str] = []
     authors: list[str] = []
     importMine: bool = False
+
+
+@app.post("/api/launch-code")
+async def launch_code():
+    """Code à usage unique, demandé avec le jeton, pour ouvrir la page : le jeton lui-même ne passe jamais en argument
+    d'un programme, que les autres comptes lisent avec « ps »."""
+    now = time.monotonic()
+    for old in [code for code, end in _codes.items() if end <= now]:
+        del _codes[old]
+    code = secrets.token_urlsafe(24)
+    _codes[code] = now + CODE_SECONDS
+    return PlainTextResponse(code)
 
 
 @app.get("/api/papers")

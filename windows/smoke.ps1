@@ -103,6 +103,14 @@ if ($left -ne 0) { throw "server still running after the window closed" }
 # L'installateur : installation silencieuse (sans droits d'administrateur), raccourci du menu Démarrer, application
 # installée qui se reconnaît comme telle, puis désinstallation (dossier retiré, bibliothèque intacte)
 $installed = "$env:LOCALAPPDATA\Programs\arXivReader"
+# marqueur dans la vraie bibliothèque, celle qu'un désinstalleur pourrait viser (celle des essais, il l'ignore) : sur la
+# machine de GitHub seulement, jamais chez un utilisateur
+$marker = $null
+if ($env:CI) {
+    New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\arXivReader" | Out-Null
+    $marker = "$env:LOCALAPPDATA\arXivReader\ci-uninstall-marker.txt"
+    Set-Content $marker "kept"
+}
 Start-Process (Join-Path $PWD "arXivReader-setup.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
 if (-not (Test-Path "$installed\arXivReader.exe")) { throw "the installer did not install the app" }
 if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\arXivReader.lnk")) { throw "no Start menu shortcut" }
@@ -121,4 +129,5 @@ Start-Process "$installed\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSM
 for ($i = 0; $i -lt 20 -and (Test-Path "$installed\arXivReader.exe"); $i++) { Start-Sleep 1 }  # désinstalleur relancé à part
 if (Test-Path "$installed\arXivReader.exe") { throw "the uninstaller left the app" }
 if (-not (Test-Path "$library/arxivreader.db")) { throw "the uninstaller touched the library" }
+if ($marker -and -not (Test-Path $marker)) { throw "the uninstaller touched the user's library" }
 Write-Host "installer: install, shortcut, uninstall OK; library kept"

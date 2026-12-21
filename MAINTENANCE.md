@@ -171,7 +171,8 @@ Open.
 
 Built by GitHub Actions (`.github/workflows/windows.yml`, machine `windows-latest`) **on every push to
 `main`**: installation of `requirements.lock` and of `windows/build-requirements.txt` (PyInstaller, `tzdata` for
-time zones, pinned versions), **all the tests** (the Mac-specific ones are skipped), server
+time zones, the packages only Windows needs, such as `pywin32` for `mcp`, which a lock made on a Mac does not have;
+pinned versions), **all the tests** (the Mac-specific ones are skipped), server
 `server\arXivReader-server.exe` (PyInstaller `--onedir`), window `arXivReader.exe` (`dotnet build`, WebView2 SDK at a
 pinned version), zip, then `windows/smoke.ps1`: server on an empty library, type of the JavaScript modules, import
 of 1603.04246, screenshots by Edge with no window, then the app window on two tabs (title checked),
@@ -714,7 +715,10 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   Windows window (`Program.cs`), the Windows launcher in browser mode (`launcher.py`) and `./arxivreader`; the page
   opens via `/?t=<jeton>` (HttpOnly cookie, SameSite=Strict, then redirect to `/`), the windows send the
   `X-ArXivReader-Token` header. The server writes it to `server.token` (readable by the user only, removed on
-  shutdown) so that a launcher can reopen a window. Without the variable (tests, test runs), the API does not require it. Test run
+  shutdown) so that a launcher can reopen a window. `./arxivreader` never puts the token on a program's command line
+  (other accounts read it with `ps`): it asks `POST /api/launch-code` with the token on curl's standard input and opens
+  `/?c=<code>`, valid once, for 30 s. `launcher.py` still passes `/?t=` to Edge (Windows does not show command lines
+  to other accounts). Without the variable (tests, test runs), the API does not require it. Test run
   in a copy of the app: `curl` without the token must respond 403.
   Left by design (audit M1): in browser mode (`./arxivreader`, Windows fallback) the cookie is host-only, and
   cookies ignore the port, so the browser also sends it to any other server listening on 127.0.0.1 (a link to
@@ -905,6 +909,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   read is not the one compiled here (chosen PDF, PDF found next to the file); the one of a previous compilation is never reused;
   log without wrapped lines (`max_print_line`); the highlighted passages of the PDF that have
   moved are found again by their text on the page side (`PdfNotes.inPlace`/`findMoved`, ±3 pages) and their position saved.
+  TeX and LaTeXML programs run in their own process group (`texfile._run`): the server kills those still running when it
+  shuts down (`texfile.stop_all` in the lifespan; a closed Terminal window, `SIGHUP`, is made a normal shutdown) and the
+  interrupted job records no failure (`texfile.Stopped` is neither `TexError` nor `OSError`).
 - Notes that lost their place after a recompilation of a TeX file (`texfile.py`, section « Notes après une modification du
   texte »): `_build` calls `track_lost_notes` when `source.tex` changed. `_lost` counts the statement notes (non-empty)
   whose identifier (`tex-txt-…`) is gone and the PDF text highlights (`target.pdf` without `rect`) whose letters (NFKD,

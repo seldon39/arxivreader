@@ -4,7 +4,11 @@ est installé), livres (numérotation par chapitre), place d'un passage retrouv�
 import os
 import pathlib
 import shutil
+import signal
+import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import time
 import types
@@ -58,6 +62,80 @@ BOOK = r"""\documentclass{book}
 """
 REAL_BUILD_DIR = texfile.build_dir  # les tests de TexFile le remplacent : celui-ci reste le vrai
 HAS_TEX = bool(texfile.find_tool("latexmk") or texfile.find_tool("pdflatex"))
+
+
+# programme qui en lance un autre (comme latexmk) puis ne finit pas ; le petit-fils garde la sortie ouverte : tant qu'il
+# vit, _run ne rend pas la main
+ENDLESS = ("import pathlib,subprocess,sys,time; subprocess.Popen([sys.executable,'-c','import time; time.sleep(20)']); "
+           "pathlib.Path(sys.argv[1]).write_text('x'); time.sleep(20)")
+
+
+class Shutdown(unittest.TestCase):
+    """Arrêt du serveur : TeX et LaTeXML en cours arrêtés avec ce qu'ils ont lancé, rien d'autre lancé ensuite."""
+
+    def test_server_shutdown_stops_running_programs(self):
+        # serveur dans un processus à part, sur une bibliothèque vide : son démarrage ne touche à rien d'autre
+        script = """
+import os, sys, threading, time
+from fastapi.testclient import TestClient
+from app import main, texfile
+ready, ENDLESS = sys.argv[1], sys.argv[2]
+outcome = []
+def job():
+    try:
+        texfile._run([sys.executable, "-c", ENDLESS, ready], os.path.dirname(ready), dict(os.environ), 60)
+    except texfile.Stopped:
+        outcome.append("stopped")
+with TestClient(main.app):
+    thread = threading.Thread(target=job, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not os.path.exists(ready) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert os.path.exists(ready)
+thread.join(8)
+try:  # étape suivante d'une tâche : pas lancée
+    texfile._run([sys.executable, "-c", "pass"], os.path.dirname(ready), dict(os.environ), 10)
+except texfile.Stopped:
+    outcome.append("refused")
+print(thread.is_alive(), outcome)
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            env = {**os.environ, "ARXIVREADER_LIBRARY": folder, "ARXIVREADER_NO_ALERTS": "1", "ARXIVREADER_NO_SNAPSHOT": "1",
+                   "ARXIVREADER_KEYCHAIN": "", "ARXIVREADER_TOKEN": "", "ARXIVREADER_WATCH_PARENT": ""}
+            done = subprocess.run([sys.executable, "-c", script, str(pathlib.Path(folder, "ready")), ENDLESS], env=env,
+                                  cwd=pathlib.Path(__file__).resolve().parent.parent, capture_output=True, text=True, timeout=90)
+        self.assertEqual(done.stdout.strip(), "False ['stopped', 'refused']", done.stderr[-2000:])
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP"), "SIGHUP : Mac et Linux")
+    def test_closing_the_terminal_is_a_clean_shutdown(self):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        with tempfile.TemporaryDirectory() as folder:
+            env = {**os.environ, "ARXIVREADER_LIBRARY": folder, "ARXIVREADER_NO_ALERTS": "1", "ARXIVREADER_NO_SNAPSHOT": "1",
+                   "ARXIVREADER_KEYCHAIN": "", "ARXIVREADER_TOKEN": "essai", "ARXIVREADER_WATCH_PARENT": "",
+                   "ARXIVREADER_PORT": str(port)}
+            server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--log-level",
+                                       "warning"], env=env, cwd=pathlib.Path(__file__).resolve().parent.parent,
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                token = pathlib.Path(folder, "server.token")  # écrit au démarrage, retiré par l'arrêt normal
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline:
+                    try:
+                        socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                        break
+                    except OSError:
+                        time.sleep(0.1)
+                self.assertTrue(token.exists())
+                server.send_signal(signal.SIGHUP)
+                server.wait(timeout=20)
+                self.assertFalse(token.exists())
+            finally:
+                if server.poll() is None:
+                    server.kill()
+                    server.wait()
 
 
 @unittest.skipUnless(hasattr(os, "getuid"), "dossier temporaire partagé : POSIX seulement")

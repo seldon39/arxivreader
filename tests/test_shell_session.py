@@ -1,7 +1,12 @@
-"""Coque Mac : règle de validité des routes rouvertes (session) et clés de texte des réparations de l'interface."""
+"""Coque Mac : règle de validité des routes rouvertes (session), port du serveur et clés de texte des réparations
+de l'interface."""
 
 import pathlib
 import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -31,6 +36,54 @@ class Routes(unittest.TestCase):
     def test_no_session_in_test_runs(self):
         for variable in ("ARXIVREADER_START", "ARXIVREADER_SNAPSHOT", "ARXIVREADER_WINDOWSHOT", "ARXIVREADER_EVAL"):
             self.assertIn(f'"{variable}"', SWIFT[SWIFT.index("var sessionEnabled"):])
+
+
+# freePort de la coque, essayé sur un port dont le serveur vient de fermer une connexion (TIME_WAIT), puis sur un port
+# encore écouté
+PORT_PROBE = """
+func address(_ port: Int) -> sockaddr_in {
+    var a = sockaddr_in()
+    a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    a.sin_family = sa_family_t(AF_INET)
+    a.sin_port = in_port_t(UInt16(port).bigEndian)
+    a.sin_addr.s_addr = inet_addr("127.0.0.1")
+    return a
+}
+func call(_ a: inout sockaddr_in, _ f: (UnsafeMutablePointer<sockaddr>, inout socklen_t) -> Int32) -> Int32 {
+    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+    return withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { f($0, &length) } }
+}
+let server = socket(AF_INET, SOCK_STREAM, 0)
+var here = address(0)
+precondition(call(&here) { p, l in bind(server, p, l) } == 0 && listen(server, 1) == 0)
+precondition(call(&here) { p, l in getsockname(server, p, &l) } == 0)
+let port = Int(UInt16(bigEndian: here.sin_port))
+print(Probe().freePort(preferred: port) != port)  // écouté : un autre port
+let client = socket(AF_INET, SOCK_STREAM, 0)
+precondition(call(&here) { p, l in connect(client, p, l) } == 0)
+let accepted = accept(server, nil, nil)
+precondition(accepted >= 0)
+close(accepted)  // le serveur ferme le premier : la connexion reste en TIME_WAIT sur son port
+var byte: UInt8 = 0
+_ = read(client, &byte, 1)
+close(client)
+close(server)
+usleep(200_000)
+print(Probe().freePort(preferred: port) == port)
+"""
+
+
+@unittest.skipUnless(sys.platform == "darwin" and shutil.which("swiftc"), "swiftc (Mac) absent")
+class FreePort(unittest.TestCase):
+    def test_port_of_a_server_just_stopped_is_kept(self):
+        function = re.search(r"^    func freePort\(.*?^    }$", SWIFT, re.S | re.M).group(0)
+        with tempfile.TemporaryDirectory() as folder:
+            source, program = pathlib.Path(folder, "probe.swift"), pathlib.Path(folder, "probe")
+            source.write_text("import Foundation\nstruct Probe {\n" + function + "\n}\n" + PORT_PROBE,
+                              encoding="utf-8", newline="\n")
+            subprocess.run(["swiftc", "-o", str(program), str(source)], check=True, capture_output=True, timeout=300)
+            done = subprocess.run([str(program)], check=True, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout.split(), ["true", "true"])
 
 
 class Keys(unittest.TestCase):
