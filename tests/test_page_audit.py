@@ -2,6 +2,7 @@
 
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import unittest
@@ -212,6 +213,48 @@ class Markdown(unittest.TestCase):
         self.assertIn('<a href="http://x/a" target="_blank"', self.render("[t](http://x/a) et *fin*"))
         # sans « [texte] » devant : pas un lien, le texte (ici du code) reste tel quel
         self.assertIn("<code>foo](https://x.org/a_b*c)</code>", self.render("voir `foo](https://x.org/a_b*c)` ici"))
+
+
+def node_stdin(code):
+    """Comme node(), le code sur l'entrée : un module entier dépasse la ligne de commande de Windows."""
+    done = subprocess.run(["node", "--input-type=module"], input=code, capture_output=True, encoding="utf-8", check=True)
+    return json.loads(done.stdout)
+
+
+def module_source(path):
+    """static/js/<path> sans ses `import` ni ses `export` : le test fournit les noms importés."""
+    text = (ROOT / "static/js" / path).read_text(encoding="utf-8")
+    return re.sub(r"^export ", "", re.sub(r"^import .*\n", "", text, flags=re.M), flags=re.M)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class RecommendedCategories(unittest.TestCase):
+    """Une catégorie choisie sur l'onglet arXiv ne filtre pas l'onglet Recommandés (aucune pastille pour l'y retirer)."""
+
+    SCRIPT = """
+const element = (tag) => ({ tag, children: [], classList: { add() {}, remove() {}, contains: () => false }, addEventListener() {},
+  replaceChildren(...kids) { this.children = kids; }, append() {}, querySelector: () => null, querySelectorAll: () => [] });
+const h = (tag, attrs, ...kids) => Object.assign(element(tag), { children: kids.flat() });
+const t = (key) => key, tn = (key) => key, settings = {}, icons = {};
+const api = { feed: async () => ({ categories: [], refreshed: {}, items: [
+  { key: "a", title: "A", authors: [], abstract: "", categories: ["math.CV"], relevance: 1 },
+  { key: "b", title: "B", authors: [], abstract: "", categories: [], relevance: 0.5 } ] }) };
+const hoursSince = () => 0, timeAgo = () => "", typesetTex = async () => {}, useSelectionBar = () => () => {};
+globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+globalThis.addEventListener = () => {};
+%s
+feedTools = () => ({ toolbar: element("div"), active: element("div"), update() {}, close() {} });
+feedCard = (item) => item.key;
+memory.categories.add("math.CV");
+const body = element("div");
+await renderList(body, "recommended");
+const list = body.children.at(-1);
+console.log(JSON.stringify(list.children.flatMap((section) => section.children)));
+process.exit(0);
+"""
+
+    def test_recommendations_are_not_filtered_by_category(self):
+        self.assertEqual(node_stdin(self.SCRIPT % module_source("feed.js")), ["a", "b"])
 
 
 if __name__ == "__main__":
