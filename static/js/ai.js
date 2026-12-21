@@ -520,9 +520,13 @@ export class Assistant {
   editable(exchange) {
     const view = this.viewOf(exchange);
     const place = this.place(view, this.chapterOfExchange(exchange));
-    const last = this.exchanges.filter((e) => this.viewOf(e) === view && this.place(view, this.chapterOfExchange(e)) === place
-      && !["summary", "review"].includes(e.task)).at(-1);
-    return exchange === last && ["ask", "passage", "zone"].includes(exchange.task) && (exchange.task !== "zone" || exchange.imageUrl || exchange.image);
+    // cherchée depuis la fin : appelée pour chaque échange à chaque dessin du panneau
+    let i = this.exchanges.length - 1;
+    for (; i >= 0; i--) {
+      const e = this.exchanges[i];
+      if (!["summary", "review"].includes(e.task) && this.viewOf(e) === view && this.place(view, this.chapterOfExchange(e)) === place) break;
+    }
+    return exchange === this.exchanges[i] && ["ask", "passage", "zone"].includes(exchange.task) && (exchange.task !== "zone" || exchange.imageUrl || exchange.image);
   }
 
   // « Edit » : réponse en cours arrêtée (et enregistrée), question remise dans le champ avec son contexte (passage,
@@ -1830,13 +1834,18 @@ export class Assistant {
 }
 
 // Barres obliques de LaTeX laissées simples dans le JSON (\mathbb : illisible ; \frac, \to : lus comme des caractères
-// de contrôle) : doublées seulement sans doute possible. \n, \t et \r ne le sont que devant une commande connue
-// (« un\nPuis » reste un retour à la ligne) ; les barres déjà doublées sont laissées
+// de contrôle) : doublées seulement sans doute possible. \n ne l'est que dans une formule $…$ et devant une commande
+// connue (« un\nPuis », « :\ni) » restent des retours à la ligne), \t et \r dans une formule ou devant une commande
+// connue ; les barres déjà doublées sont laissées
 function repairLatex(json) {
-  const command = /^(?:t(?:o|op|au|heta|imes|ilde|frac|ext\w*|riangle\w*)|r(?:ho|ight\w*|angle|ceil|floor|times|m)|n(?:abla|u|e|eq|eg|ot|otin|i|mid))$/;
-  return json.replace(/\\(\\|"|\/|u[0-9a-fA-F]{4}|[a-zA-Z]+|[\s\S])/g, (found, next) => {
+  const command = /^(?:t(?:o|op|au|heta|imes|ilde|frac|ext\w*|riangle\w*)|r(?:ho|ight\w*|angle|ceil|floor|times|m))$/;
+  const newline = /^n(?:abla|atural|u|e|eq|eg|geq|leq|ot|otin|i|mid|parallel|exists|earrow|warrow|subseteq|onumber)$/;
+  let math = false;  // dans une formule de la chaîne en cours
+  return json.replace(/\\(\\|"|\/|u[0-9a-fA-F]{4}|[a-zA-Z]+|[\s\S])|"|\$\$?/g, (found, next) => {
+    if (next === undefined) { math = found !== '"' && !math; return found; }
     if (/^(?:[\\"/]|u[0-9a-fA-F]{4}|[bfnrt])$/.test(next)) return found;
-    return /^[nrt]/.test(next) && !command.test(next) ? found : `\\${found}`;
+    if (next[0] === "n") return math && newline.test(next) ? `\\${found}` : found;
+    return /^[rt]/.test(next) && !math && !command.test(next) ? found : `\\${found}`;
   });
 }
 

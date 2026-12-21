@@ -67,7 +67,7 @@ export function markdownToHtml(source, { refs } = {}) {
       flushParagraph(); flushList();
       const code = [];
       const margin = fence[1].length;
-      const closing = new RegExp(`^[ \\t]{0,${margin + 3}}\`\`\``);
+      const closing = new RegExp(`^[ \\t]{0,${margin + 3}}\`\`\`(?!.*\`\`\`)`);
       while (++i < lines.length && !closing.test(lines[i])) code.push(lines[i].replace(new RegExp(`^[ \\t]{0,${margin}}`), ""));
       out.push(`<pre><code>${escapeHtml(code.join("\n").replace(/\u0000(\d+)\u0000/g, (_, k) => math[Number(k)]))}</code></pre>`);
       continue;

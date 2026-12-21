@@ -1989,7 +1989,7 @@ def _marker_words(answer, exchange, language="fr"):
 
 def _strip_proposals(answer):
     """Bloc ```annotations``` (propositions d'annotations pour l'application) : retiré."""
-    # fermé comme dans la page (ai.js, parseProposals) : ``` en début de ligne ou après le « ] » final ; une note peut en contenir
+    # fermé par ``` en début de ligne ou après le « ] » final : une note peut en contenir (ai.js, parseProposals)
     return re.sub(r"```annotations[^\n`]*(?:\n[\s\S]*?(?:^[ \t]*```|(?<=\])[ \t]*```(?=[ \t]*$)|\Z)|\Z)", "", answer, flags=re.M)
 
 

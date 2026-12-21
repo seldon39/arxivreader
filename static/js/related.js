@@ -96,7 +96,7 @@ export async function renderRelated(root, arxivFromRoute = null) {
       if (state.pending.id) api.relatedCancel(state.pending.id).catch(() => {});
     }
     // la demande vit hors de la page : quittée puis rouverte, celle-ci retrouve la construction en cours
-    const pending = { query, cancelled: false };
+    const pending = { query, from: location.hash, cancelled: false };
     pending.promise = construct(pending, refresh);
     state.pending = pending;
     pending.promise.then((graph) => {
@@ -538,9 +538,10 @@ export async function renderRelated(root, arxivFromRoute = null) {
   const same = (a, b) => (a || "").replace(/^([a-z-]+)\.[A-Z]{2}\//, "$1/") === (b || "");
   // identifiant d'une demande (saisie libre : adresse arXiv, version, ancienne sous-catégorie)
   const askedId = (query) => query?.match(/[a-z-]+(?:\.[A-Z]{2})?\/\d{7}|\d{4}\.\d{4,5}/i)?.[0].replace(/\.[A-Z]{2}\//, "/") || query;
-  // adresse d'un autre article que le graphe affiché et que la construction en cours : demandé (l'autre est annulée)
+  // adresse d'un autre article que le graphe affiché et que la construction en cours : demandé (l'autre est annulée) ;
+  // l'adresse d'où celle-ci a été lancée (autre article saisi dans le champ) est un retour sur la page
   if (arxivFromRoute && !same(arxivFromRoute, state.graph?.origin?.arxivId)
-      && !(state.pending && askedId(arxivFromRoute) === askedId(state.pending.query))) load(arxivFromRoute);
+      && !(state.pending && (location.hash === state.pending.from || askedId(arxivFromRoute) === askedId(state.pending.query)))) load(arxivFromRoute);
   else if (state.pending) follow(state.pending); // construction lancée avant de quitter la page
   else {
     draw();

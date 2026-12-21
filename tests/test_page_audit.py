@@ -43,6 +43,8 @@ class ImperfectProposals(unittest.TestCase):
             r"$\frac{a}{b} \to 0$, $\beta \neq \nabla$, $\text{x} \rho$": r"$\frac{a}{b} \to 0$, $\beta \neq \nabla$, $\text{x} \rho$",
             r"$\\frac{1}{2} \\to$": r"$\frac{1}{2} \to$",          # déjà doublées
             r"one\nThen\n\nnot: a \"b\" é": "one\nThen\n\nnot: a \"b\" é",  # vrais échappements
+            r"Si $x$ :\ni) a\nii) $\nu$\ne.g. b": "Si $x$ :\ni) a\nii) $\\nu$\ne.g. b",  # \n hors d'une formule : à la ligne
+            r"$\tan x \nleq \rVert$\tfin": "$\\tan x \\nleq \\rVert$\tfin",
         }
         result = self.parse([self.block(note) for note in cases])
         self.assertEqual([r["items"][0]["note"] for r in result], list(cases.values()))
@@ -257,6 +259,10 @@ class Markdown(unittest.TestCase):
         split = jsfunction.source_of("ai.js", "splitBlocks")
         blocks = node(f"{split}\nconsole.log(JSON.stringify(splitBlocks({json.dumps(source)}).length));")
         self.assertEqual(blocks, 1)  # la ligne vide du code ne coupe pas le bloc
+        # une ligne du code qui ouvre et ferme ``` ne le termine pas (même règle des deux côtés)
+        nested = "```\n```x```\n\ny\n```"
+        self.assertEqual(self.render(nested), "<pre><code>```x```\n\ny</code></pre>")
+        self.assertEqual(node(f"{split}\nconsole.log(JSON.stringify(splitBlocks({json.dumps(nested)}).length));"), 1)
 
 
 def node_stdin(code):
@@ -385,8 +391,10 @@ globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {
 globalThis.document = { createTextNode: element, activeElement: null };
 globalThis.cancelAnimationFrame = () => {};
 globalThis.setTimeout = () => 0;
+globalThis.location = { hash: "" };
 %s
 const visit = async (route) => {  // la page ouverte puis quittée
+  location.hash = route ? `#/related/${encodeURIComponent(route)}` : "#/related";
   (await renderRelated(element(), route))();
   for (let i = 0; i < 10; i++) await null;
 };
@@ -403,15 +411,33 @@ const kept = [...asked];
 await visit("2102.00002");                 // un autre : construit, le premier annulé
 state.pending.query = "https://arxiv.org/abs/2102.00002v3";  // saisi ainsi dans le champ
 await visit("2102.00002");
-console.log(JSON.stringify([kept, asked, cancelled]));
+const all = [...asked];
+location.hash = "#/related/2103.00003";    // sur la page de cet article, un autre saisi dans le champ
+state.pending = { query: "2104.00004", from: location.hash, promise: new Promise(() => {}) };
+await visit("2103.00003");                 // retour sur la page : la construction en cours reprise
+console.log(JSON.stringify([kept, all, cancelled, asked.length - all.length]));
 """
         self.assertEqual(node_stdin(script),
-                         [["math.DG/0601001"], ["math.DG/0601001", "2102.00002"], ["math.DG/0601001"]])
+                         [["math.DG/0601001"], ["math.DG/0601001", "2102.00002"], ["math.DG/0601001"], 0])
 
 
 @unittest.skipUnless(shutil.which("node"), "Node absent")
 class LongThread(unittest.TestCase):
-    """rootOf de ai.js : pas de table de tous les échanges pour une question sans parent (redessin d'un long fil)."""
+    """Redessin d'un long fil (ai.js) : peu de tables de tous les échanges, même quand chaque question en suit une autre."""
+
+    def test_editable_of_a_long_reply_thread(self):
+        methods = "\n".join(jsfunction.method_source("ai.js", name)
+                            for name in ("editable", "viewOf", "rootOf", "chapterOfExchange", "byChapter", "place"))
+        script = "\n".join([
+            "class Assistant {", methods, "}",
+            "let tables = 0;",
+            "class Counted extends Array { map(fn) { tables++; return Array.from(this).map(fn); } }",
+            "const a = Object.assign(new Assistant(), { chapters: [], isArticle: false });",
+            "a.exchanges = Counted.from([{ id: 1, task: 'ask' }, ...Array.from({ length: 39 }, (_, i) => ({ id: i + 2, task: 'ask', parent_id: 1 })),",
+            "  { id: 41, task: 'review' }, { id: 42, task: 'ask', parent_id: 41 }, { id: 43, task: 'summary' }]);",
+            "const last = Array.from(a.exchanges).filter((e) => a.editable(e)).map((e) => e.id);",
+            "console.log(JSON.stringify([last, tables < 10 * a.exchanges.length]));"])
+        self.assertEqual(node(script), [[40, 42], True])
 
     def test_no_table_for_root_questions(self):
         script = "\n".join([

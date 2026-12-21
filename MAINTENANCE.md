@@ -994,8 +994,11 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   Text put in these blocks goes through `_neutral` (`PREVIOUS_TAGS` and `GUARD_TAGS`): a new tag used in a block is added to
   `GUARD_TAGS` (and to `PREVIOUS_TAGS` if it is a tag of the quoted history). The key of a `\label` and a review written by an
   AI are neutralised too (`_plain_label` in `_tex_context`, `_review_block`). Page (`ai.js`): `parseProposals` reads the proposals (`quote`, `note`, `surface`, `zone`, `pin`, `page`,
-  `replaces`, `delete`; a `pin` needs a note; `delete` accepts numeric ids). `SYSTEM` asks for doubled backslashes; `repairLatex` doubles only the unambiguous single ones (invalid JSON escapes, `\f`/`\b` before a letter, `\n`/`\t`/`\r` before a
-  known command). The block ends at the first fence that leaves readable JSON (a note may hold one); a finished answer whose block cannot be read says so (`ai.proposals.unreadable`); `ai._strip_proposals` closes it in the same way. `applyProposals` applies deletions first
+  `replaces`, `delete`; a `pin` needs a note; `delete` accepts numeric ids). `SYSTEM` asks for doubled backslashes; `repairLatex` doubles
+  only the unambiguous single ones (invalid JSON escapes, `\f`/`\b` before a letter, `\n` inside `$…$` before a known command,
+  `\t`/`\r` inside `$…$` or before a known command). The block ends at the first fence that leaves readable JSON (a note may
+  hold one); a finished answer whose block cannot be read says so (`ai.proposals.unreadable`). `ai._strip_proposals` ends it
+  at a fence that starts a line or follows the final `]`. `applyProposals` applies deletions first
   (`DELETABLE`: highlight, note, block, bookmark; `deletedItem` / `itemOf` follow `annotator.restoredIds` after an undo),
   then the placements: `surfaceOf`, `nearOf` (replaced place, otherwise page hint); in the PDF through
   `reader.pdfQuote(quote, near)` (quote found in the pdf.js text layer: `proseOf` strips formulas, references, footnotes;
