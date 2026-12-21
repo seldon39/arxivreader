@@ -24,8 +24,12 @@ from .structure import (defines_macro, ANNOUNCES_PROOF_BELOW, IMPLICIT_REF, JUST
 from .texsource import _expand, _read_archive, choose_main
 
 SECTIONS = {"part": 0, "chapter": 0, "section": 1, "subsection": 2, "subsubsection": 3}
-EQUATION_ENVS = {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat", "split", "dmath",
-                 "subequations"}
+EQUATION_ENVS = {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat", "xalignat", "split",
+                 "dmath", "subequations"}
+# formules qui prennent un numéro (formes non étoilées) : un seul, ou un par ligne
+ONE_NUMBER = {"equation", "multline", "dmath"}
+NUMBER_PER_ROW = {"align", "gather", "alignat", "xalignat", "flalign", "eqnarray"}
+_ROW_TOKEN = re.compile(r"\\\\|\\(begin|end)(?![A-Za-z])|\\(?:nonumber|notag|tag)(?![A-Za-z])|\\.|[{}]", re.S)
 # listes d'un énoncé (« \begin{enumerate} \item\label{One} … ») : leurs \label désignent un point, pas l'énoncé
 ITEM_LISTS = re.compile(r"\\(begin|end)\s*\{(?:enumerate|itemize|description|compactenum|compactitem|compactdesc|"
                         r"asparaenum|asparaitem|inparaenum|inparaitem|list|trivlist)\*?\}")
@@ -102,6 +106,24 @@ def plain(text):
 
 CLASS_THEOREMS = ("theorem", "lemma", "proposition", "corollary", "definition", "remark", "conjecture", "claim", "example",
                   "question", "problem", "fact", "observation", "notation", "assumption")
+
+
+def _equation_numbers(content, rows):
+    """Numéros que prend une formule numérotée ; `rows` : un par ligne (la dernière compte même vide, comme LaTeX),
+    sans les lignes des environnements ou accolades intérieurs (split, cases…) ; aucun avec \\nonumber ou \\tag."""
+    count, depth, silent = 0, 0, False
+    for found in _ROW_TOKEN.finditer(content):
+        token = found.group()
+        if token == "{" or found.group(1) == "begin":
+            depth += 1
+        elif token == "}" or found.group(1) == "end":
+            depth -= 1
+        elif token == "\\\\":
+            if rows and depth == 0:
+                count, silent = count + (not silent), False
+        elif token in ("\\nonumber", "\\notag", "\\tag"):
+            silent = True
+    return count + (not silent)
 
 
 def declarations(text):
@@ -1261,14 +1283,23 @@ def extract(text, bbl="", positions=None):
     def in_chapter(value):
         return f"{chapter()}.{value}" if book else value
 
+    # compteur des équations partagé avec des énoncés (\newtheorem{theorem}[equation]) : les équations l'avancent
+    shared_equations = any(e["counter"] == "equation" for e in envs.values())
+    if shared_equations and book:
+        within.setdefault("equation", "chapter")
+    before_appendices = None  # (appendix, numéro) d'avant \begin{appendices}, rendu à son \end
+
     printed = {}  # dernier numéro imprimé de chaque compteur d'énoncés (« Claim 1.2.1 » numéroté dans le théorème 1.2)
 
-    def number(env):
-        counter = envs[env]["counter"]
+    def step(counter):
         counters[counter] = counters.get(counter, 0) + 1
         for child, inside in within.items():  # compteurs numérotés dans celui-ci : repartent de zéro
             if envs.get(inside, {}).get("counter", inside) == counter:
                 counters[envs.get(child, {}).get("counter", child)] = 0
+
+    def number(env):
+        counter = envs[env]["counter"]
+        step(counter)
         level = within.get(counter) or within.get(env)
         value = _format(counters[counter], formats.get(counter) or formats.get(env))
         section = in_chapter(str(sections[1]) if book or not appendix else _letter(sections[1]))
@@ -1363,6 +1394,14 @@ def extract(text, bbl="", positions=None):
                 continue
             name, after = group[0].strip(), group[1]
             base = name.rstrip("*")
+            if name == "appendices":  # paquet appendix : comme \appendix, la numérotation reprise après
+                level = 0 if book else 1
+                if command == "begin":
+                    before_appendices = (appendix, sections[level])
+                    appendix, sections[level] = True, 0
+                elif before_appendices:
+                    (appendix, sections[level]), before_appendices = before_appendices, None
+                continue
             if command == "begin":
                 if name in envs:
                     optional = _group(body, after, "[")
@@ -1413,7 +1452,16 @@ def extract(text, bbl="", positions=None):
                     proofs[proof_id]["span"] = [match.start(), len(body)]
                     stack.append({"type": "proof", "id": proof_id, "start": start})
                 elif base in EQUATION_ENVS:
-                    stack.append({"type": "equation", "id": None, "start": after})
+                    # sous « subequations », un seul numéro, pris par lui
+                    if shared_equations and name == base and not any(f.get("env") == "subequations" for f in stack):
+                        if name == "subequations":
+                            step("equation")
+                        elif name in ONE_NUMBER or name in NUMBER_PER_ROW:
+                            close = re.compile(r"\\end\s*\{\s*%s\s*\}" % name).search(body, after)
+                            if close:
+                                for _ in range(_equation_numbers(body[after:close.start()], name in NUMBER_PER_ROW)):
+                                    step("equation")
+                    stack.append({"type": "equation", "id": None, "start": after, "env": name})
             else:
                 for index in range(len(stack) - 1, -1, -1):
                     frame = stack[index]

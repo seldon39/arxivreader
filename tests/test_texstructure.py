@@ -73,6 +73,58 @@ class TexStructure(unittest.TestCase):
         self.assertEqual(self.structure["labels"]["lem:two"], self.nodes["Lemma 1.4"]["id"])
 
 
+class SharedEquationCounter(unittest.TestCase):
+    """Numéros attendus : ceux que pdflatex imprime pour ce même texte."""
+
+    SOURCE = r"""\documentclass{article}
+\usepackage{amsmath,amsthm,appendix}
+\numberwithin{equation}{section}
+\newtheorem{theorem}[equation]{Theorem}
+\begin{document}
+\section{A}
+\begin{align} a \\ b \nonumber \\ c \\ \end{align}
+\begin{theorem}x\end{theorem}
+\begin{gather} a \\ b \\ \end{gather}
+\begin{theorem}x\end{theorem}
+\begin{eqnarray} a \\ b \\ \end{eqnarray}
+\begin{theorem}x\end{theorem}
+\begin{alignat}{1} a \\ b \\ \end{alignat}
+\begin{theorem}x\end{theorem}
+\begin{flalign} a \\ b \\ \end{flalign}
+\begin{theorem}x\end{theorem}
+\begin{multline} a \\ b \end{multline}
+\begin{theorem}x\end{theorem}
+\begin{equation} a \tag{x} \end{equation}
+\begin{theorem}x\end{theorem}
+\begin{subequations}\begin{align} a \\ b \end{align}\end{subequations}
+\begin{theorem}x\end{theorem}
+\begin{align} \begin{split} a \\ b \end{split} \\ \begin{aligned} c \\ d \end{aligned} \end{align}
+\begin{theorem}x\end{theorem}
+\begin{align} a \\[2pt] b \\* c \\ \intertext{x} d \end{align}
+\begin{theorem}x\end{theorem}
+\begin{align*} a \\ b \end{align*}
+\begin{theorem}x\end{theorem}
+\begin{appendices}
+\section{B}
+\begin{theorem}x\end{theorem}
+\end{appendices}
+\section{C}
+\begin{theorem}x\end{theorem}
+\end{document}
+"""
+
+    def test_equations_advance_the_shared_counter(self):
+        structure = extract(self.SOURCE)
+        self.assertEqual([n["label"].split()[1] for n in structure["nodes"]],
+                         ["1.4", "1.8", "1.12", "1.16", "1.20", "1.22", "1.23", "1.25", "1.28", "1.33", "1.34", "A.1", "2.1"])
+        self.assertEqual(structure["nodes"][0]["anchors"][0], "equation.1.4")
+        self.assertEqual([s["title"] for s in structure["toc"]], ["1. A", "A. B", "2. C"])
+
+    def test_equations_apart_are_not_counted(self):
+        structure = extract(self.SOURCE.replace("[equation]{Theorem}", "{Theorem}[section]"))
+        self.assertEqual(structure["nodes"][-3]["label"], "Theorem 1.11")
+
+
 class ClassTheorems(unittest.TestCase):
     """Énoncés que la classe déclare elle-même (svjour3, siamart…), employés sans \\newtheorem dans la source."""
 
