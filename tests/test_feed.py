@@ -256,6 +256,32 @@ class PastDayGuards(unittest.TestCase):
         self.assertEqual(items[0]["announce_type"], "new")
 
 
+class RecommendationsKeepStoredText(unittest.TestCase):
+    """Recommandation sans résumé, titre ou auteurs chez Semantic Scholar : ceux déjà en base restent."""
+
+    def setUp(self):
+        saved = (db.DB_PATH, db.LIBRARY)
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        db.DB_PATH, db.LIBRARY = tmp / "test.db", tmp
+        db.init()
+        self.addCleanup(lambda: (setattr(db, "DB_PATH", saved[0]), setattr(db, "LIBRARY", saved[1])))
+
+    def test_missing_fields_do_not_erase(self):
+        with db.connect() as connection:
+            connection.execute("INSERT INTO feed_items (key, arxiv_id, title, authors, abstract, categories, announced, in_arxiv) "
+                               "VALUES ('2601.00001', '2601.00001', 'Kept title', '[\"A. Author\"]', 'Kept abstract', '[]', '2026', 0)")
+        paper = {"paperId": "p", "externalIds": {"ArXiv": "2601.00001"}, "title": None, "authors": [], "abstract": None}
+        reply = mock.Mock(status_code=200, json=lambda: {"recommendedPapers": [paper]}, raise_for_status=lambda: None)
+        client = mock.MagicMock()
+        client.__enter__.return_value.post.return_value = reply
+        with mock.patch.object(feed, "_client", return_value=client), mock.patch.object(feed, "_positive_negative", return_value=(["x"], [])), \
+             mock.patch.object(feed.relevance, "fetch_embeddings"), mock.patch.object(feed.journals, "store"):
+            self.assertEqual(feed.refresh_recommendations(), 1)
+        item = feed.get_item("2601.00001")
+        self.assertEqual((item["title"], item["authors"], item["abstract"], item["s2_rank"]),
+                         ("Kept title", ["A. Author"], "Kept abstract", 0))
+
+
 class RefreshDoesNotWait(unittest.TestCase):
     """Mise à jour : les annonces du jour tout de suite ; auteurs suivis et revues ensuite, en arrière-plan."""
 
