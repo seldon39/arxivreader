@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from fastapi.testclient import TestClient
 
-from app import ai, db, main, providers
+from app import ai, main, providers
 from tests import test_ai
 
 STRUCTURE = test_ai.STRUCTURE

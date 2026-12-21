@@ -293,7 +293,7 @@ def _ensure_paper(paper, report):
     """Article exporté : présent ici (remis en bibliothèque s'il y était là-bas), sinon importé d'arXiv ; PDF importé
     absent : signalé (il faut le fichier). Un article seulement lu là-bas le reste ici. Renvoie son identifiant ici,
     ou None (entrée inutilisable : ignorée, le reste de l'import continue)."""
-    from .arxiv import ArxivError, paper_key, parse_arxiv_id
+    from .arxiv import ArxivError, parse_arxiv_id
     paper_id = paper.get("id") if isinstance(paper, dict) else None
     if not isinstance(paper_id, str) or not paper_id:
         return None

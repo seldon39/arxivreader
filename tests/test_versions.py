@@ -1083,8 +1083,8 @@ class Unavailable(Base):
     def test_api_error_entry_is_not_a_paper(self):
         """Identifiant inconnu : l'API d'arXiv répond 400 avec une entrée « Error » (mal formé) ou 200 sans entrée
         (bien formé, inexistant) ; jamais importé comme article, jamais une erreur HTTP brute."""
-        for status, feed, ident in ((400, self.ERROR_FEED, "math/9999999"), (200, self.EMPTY_FEED, "2613.00001")):
-            first, second = self.api(status, feed)
+        for status, answer, ident in ((400, self.ERROR_FEED, "math/9999999"), (200, self.EMPTY_FEED, "2613.00001")):
+            first, second = self.api(status, answer)
             with first, second, self.assertRaisesRegex(ArxivError, "introuvable"):
                 arxiv.fetch_metadata(ident)
         first, second = self.api(400, b"<html>Bad Request</html>")  # un autre 400 reste une erreur HTTP

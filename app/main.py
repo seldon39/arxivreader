@@ -11,7 +11,6 @@ import os
 import re
 import secrets
 import signal
-import logging
 import threading
 import time
 import unicodedata

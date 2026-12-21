@@ -319,7 +319,6 @@ class InvisiblePdfText(unittest.TestCase):
                   "\nstream\n\x80\nendstream"])
         ocr = "3 Tr BT /F1 12 Tf 72 700 Td (OCR text) Tj ET"
         strips = "".join(f"q 612 0 0 264 0 {y} cm /Im0 Do Q " for y in (0, 264, 528))
-        layer = ("/Properties << /MC0 7 0 R >>", ["<< /Type /OCG /Name (L) >>"])
         catalog = "/OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >>"
         # lisible : scan en bandes, couche reconnue dans un formulaire peint avant l'image, texte rempli blanc et
         # tracé noir, dégradé en tranches fines, bandeau tracé épais, calque AnyOff, fond orange
