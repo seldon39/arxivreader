@@ -1,0 +1,21 @@
+static/js/amsfix.js
+  s_a838f9eccd6db6::t_9df4c1e1d4c8b3 181-187
+tests/test_reader_layout.py
+  s_a838f9eccd6db6::t_3fd53028ada12b 306-339
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d9799da1290a25c8e90f50b61f3cfa6d057068ef",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "unknown"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
