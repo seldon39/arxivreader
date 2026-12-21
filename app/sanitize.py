@@ -80,7 +80,7 @@ DATA_IMAGE = re.compile(r"^data:image/(png|jpeg|gif|webp|svg\+xml)[;,]", re.I)
 # avant la boîte de réglages ou le message), ces classes (gérées par les clics du lecteur) ni des liens « #/… » (routes)
 RESERVED_IDS = {"view", "toast", "settings-dialog", "settings-button"}
 RESERVED_ID_PREFIX = "setting-"
-RESERVED_CLASSES = {"cross-open", "cross-badge", "ai-ref"}
+RESERVED_CLASSES = {"cross-open", "cross-badge", "ai-ref", "resize-shield"}  # resize-shield : voile plein écran
 
 # Éléments de la page LaTeXML qui ne font pas partie de l'article.
 NOISE_SELECTORS = [

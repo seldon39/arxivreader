@@ -1215,9 +1215,11 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   (`clean_stored`, in the `/content` route; a page with none of them, `_STORED_RISK`, is returned as is, without parsing;
   a cleaned page is written back once, so a page of several MB is parsed only on its first opening).
   It also drops what belongs to the interface (ids `view`, `toast`, `settings-dialog`, `settings-button`, `setting-*`;
-  classes `cross-open`, `cross-badge`, `ai-ref`; hrefs beginning with `#/`): an article must never address the
-  application's own elements or routes. `toast()` and `openSettingsDialog()` look their element up as `body > #id`,
-  for an article stored before this rule.
+  classes `cross-open`, `cross-badge`, `ai-ref`, `resize-shield`; hrefs beginning with `#/`): an article must never
+  address the application's own elements or routes. `toast()` and `openSettingsDialog()` look their element up as `body > #id`,
+  for an article stored before this rule. In CSS, `.paper-content` is a stacking context of its own and the contents
+  and side panes have `z-index: 1`, so that nothing placed or stacked by an article reaches the interface; without
+  `contain: paint`, which would clip the marks of the margin.
 - **Error codes of an AI provider** (`ProviderError.code`, kept by `AIError` and by the cross-review of `ai.py`): `login`,
   `missing`, `limit`, `reasoning`, `offline` (local server not running: "start Ollama or LM Studio") and `network`
   (Gemini unreachable: only the network is blamed). Each code has a key in `ERROR_KEYS` (`ai.js`) and a text in both

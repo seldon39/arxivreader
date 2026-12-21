@@ -63,6 +63,16 @@ class HiddenTextBanner(unittest.TestCase):
         self.assertIn("--toolbar-h", rule.get("top", ""))
 
 
+class ArticleUnderInterface(unittest.TestCase):
+    """Un article (classes de l'application, position absolue et z-index d'une page fabriquée) ne couvre pas l'interface."""
+
+    def test_article_has_its_own_stacking_context_below_the_panes(self):
+        article = declarations(APP_CSS, ".paper-content")
+        self.assertEqual((article.get("position"), article.get("isolation")), ("relative", "isolate"))
+        # le sommaire précède l'article dans la page : sans z-index, celui-ci passerait dessus
+        self.assertEqual(declarations(APP_CSS, ".toc").get("z-index"), "1")
+
+
 class LatexmlBoxes(unittest.TestCase):
     def test_span_tabular_is_a_table(self):
         """Tableau fait de <span> (bloc d'auteurs, \\resizebox) : sinon son texte coule et se coupe lettre par lettre."""

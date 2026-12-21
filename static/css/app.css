@@ -255,6 +255,7 @@ a.button.primary { text-decoration: none; }
   position: sticky; top: calc(var(--topbar-h) + var(--toolbar-h)); height: calc(100vh - var(--topbar-h) - var(--toolbar-h));
   height: calc(100dvh - var(--topbar-h) - var(--toolbar-h)); /* iPhone : sans la barre de Safari */
   overscroll-behavior: contain;  /* défiler un volet ne fait pas défiler l'article */
+  z-index: 1; /* au-dessus de .paper-content (le sommaire le précède dans la page) */
 }
 .toc { grid-area: toc; border-right: 1px solid var(--border); padding: 14px 8px 40px; }
 .panel { grid-area: panel; border-left: 1px solid var(--border); display: flex; flex-direction: column; }
@@ -334,6 +335,9 @@ a.button.primary { text-decoration: none; }
   max-width: var(--reading-width); margin: 0 auto; padding: 28px var(--paper-pad) 30vh;
   font-family: var(--paper-font); font-size: var(--font-size); line-height: 1.5;
 }
+/* l'article reste sous l'interface : ses éléments placés ou empilés (classes de l'application, z-index d'une page
+   fabriquée) ne passent ni sur la barre, ni sur le sommaire, ni sur le volet */
+.paper-content { position: relative; isolation: isolate; }
 /* Sections loin de l'écran : pas dessinées (lazypaint.js). Une section masquée ne dessine rien hors de son cadre :
    chaque section s'étend sur la marge de l'article, où sont repères, flèches des preuves et notes (même largeur à
    chaque niveau, sections d'un chapitre comprises). Une section masquée ne laisse sortir aucune marge intérieure :
