@@ -1,0 +1,23 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_a10100199e5eb9 456-458
+app/texexport.py
+  s_a838f9eccd6db6::t_9d7a072f2a83c8 319-320,335,338
+tests/test_texexport.py
+  s_a838f9eccd6db6::t_05c400be29f47d 709-710,717,1034-1044
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6e09d670d9cb753494aa261a27b4443c9b9adbef",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "unknown"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
