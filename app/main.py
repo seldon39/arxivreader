@@ -1260,14 +1260,6 @@ def paper_importing(paper_id: str):
     return {"running": library.importing(paper_id)}
 
 
-@app.delete("/api/papers/{paper_id}")
-def remove(paper_id: str):
-    zotero.touch()  # effacé : retiré des collections Zotero au prochain passage
-    checked_paper(paper_id)
-    library.remove_paper(paper_id)
-    return {"ok": True}
-
-
 @app.get("/api/feed")
 async def feed_items(view: str = "arxiv", day: str | None = None):
     settings = db.get_settings()
