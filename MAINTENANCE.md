@@ -453,8 +453,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   here). Up to 1.14.12 these papers had no statement at all (6 out of 75 arXiv sources of 2016-2021).
   Argument-free shorthands whose body is exactly a `\begin` or `\end` of a statement or proof are expanded before the
   analysis (`texstructure.shorthands`); what they open gets its own ids (`tex-thm-s1`), so that the rank-based ids of the
-  others, which hold the notes of arXiv papers, do not move. Those of equations (and of `\nonumber`) only count for numbering: rewriting the
-  text of a statement would change its text-derived identifier (`stable_ids`) and detach its notes. Simulated numbers:
+  others, which hold the notes of arXiv papers, do not move. Those of equations (and of `\nonumber`) only count for
+  numbering: rewriting the text of a statement would change its text-derived identifier (`stable_ids`) and detach its
+  notes. Simulated numbers:
   numbered equations advance the counter only when a statement shares it (`\newtheorem{theorem}[equation]`), one per row
   in align, gather and the like, the last empty one included as LaTeX does; the `appendices` environment numbers like
   `\appendix`.

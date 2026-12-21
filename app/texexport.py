@@ -316,6 +316,8 @@ def _literal_end(word, line, pos):
         return len(line) - len(line[at:].lstrip())
     at = skip(pos)
     verbatim = word in ("lstinline", "mintinline", "Verb")
+    if verbatim and line[at:at + 1] == "*":  # \\Verb*
+        at = skip(at + 1)
     if (verbatim or word == "href") and line[at:at + 1] == "[":
         at = _group_end(line, at)
         if at < 0:
@@ -330,10 +332,10 @@ def _literal_end(word, line, pos):
     if char == "{":
         end = _group_end(line, at)
         return end if end >= 0 else pos
-    if word == "href" or not char or char.isalnum() or char in "\\}]%#[(,.{" or (not verbatim and char not in "|!+=\"/;:"):
+    if word == "href" or not char or char.isalnum() or char in "\\}%" or (not verbatim and char not in "|!+=\"/;:"):
         return pos
     end = line.find(char, at + 1)
-    return end + 1 if end >= 0 else (len(line) if verbatim else pos)
+    return end + 1 if end >= 0 else (len(line) if word == "lstinline" else pos)
 
 
 def declared_verbatim(texts):

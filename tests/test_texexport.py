@@ -706,13 +706,15 @@ class Safety(unittest.TestCase):
         for line in (r"See \url{http://example.org/data%20set}.", r"\href{http://x.org/a%20b}{a link}", r"\path{a%b}",
                      r"\href[page=2]{x.pdf#%}{t}", r"\nolinkurl{a%b}", r"\url|a{b%|", r"\mintinline{python}{a % b}",
                      r"\mintinline[fontsize=\small]{python}{$}", r"\mintinline{c}|{%|", r"\Verb|{|",
-                     r"\Verb[commandchars=\\\{\}]|$|", r"\emph{\lstinline[language=C]|a|}", r"\lstinline[language=C]{%}"):
+                     r"\Verb[commandchars=\\\{\}]|$|", r"\emph{\lstinline[language=C]|a|}", r"\lstinline[language=C]{%}",
+                     r"\Verb*|{|", r"\lstinline#{%#", r"\lstinline.{."):
             self.assertTrue(texexport.scan(line, True)[-1][1], line)
         # ce qui suit l'argument est lu comme avant ; définition de la commande et \path de TikZ inchangés
         self.assertFalse(texexport.scan(r"\url{a%b} \footnote{open", True)[-1][1])
         self.assertFalse(texexport.scan(r"\href{a%b}{open", True)[-1][1])
         self.assertTrue(texexport.scan(r"\renewcommand{\url}[1]{#1} \def\path#1{#1}", True)[-1][1])
         self.assertFalse(texexport.scan(r"\path[draw] (0,0) node {open", True)[-1][1])
+        self.assertTrue(texexport.scan("\\def\\temp{\\Verb\"}\ntext", True)[-1][1])  # délimiteur seul : la suite est lue
         for text in ("\\begin{equation}\n[0,1) \\ni x\n\\end{equation}\nafter",
                      "\\begin{align*}\n\\begin{cases}\n[0,1) & x\n\\end{cases}\n\\end{align*}\nafter"):
             self.assertTrue(texexport.scan(text, True)[-1][1], text)
@@ -1028,6 +1030,17 @@ class Fixes(Setup):
         self.assertIn(texexport._words("fr")["modes"]["comments"], text)
         self.assertEqual(strip_notes(text), source)
         self.assertNotIn(texexport._words("fr")["warn"]["beamer"], texexport.summary(pid, "comments", "fr")["warnings"])
+
+    def test_statement_opened_by_a_shorthand(self):
+        (self.project / "main.tex").write_text(
+            "\\documentclass{article}\n\\newtheorem{thm}{Theorem}\n\\newcommand{\\bthm}{\\begin{thm}}\n"
+            "\\newcommand{\\ethm}{\\end{thm}}\n\\begin{document}\nWords.\n\n\\bthm[A title\non two lines]\\label{thm:x}\n"
+            "Let x.\n\\ethm\n\\end{document}\n", encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        annotations.create(pid, "block", {"id": "tex-lbl-thm:x"}, note="On the theorem")
+        text = self.annotated("todo", "main.tex")
+        self.assertEqual(todo_before(text, "On the theorem"), "Let x.")
+        self.assertLess(text.index("% On the theorem"), text.index("\\bthm[A title\non two lines]"))
 
     def test_far_climb_said_approximate(self):
         body = "\\begin{figure}\n" + "\n" * texexport.FAR_CLIMB + "words far inside the float\n\\end{figure}\n"
