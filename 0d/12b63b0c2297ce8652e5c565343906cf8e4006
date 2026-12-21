@@ -1,0 +1,21 @@
+static/js/feed.js
+  s_a838f9eccd6db6::t_01bf1f4cf0b135 265
+tests/test_page_audit.py
+  s_a838f9eccd6db6::t_a31a9d216beda1 5,218-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0d12b63b0c2297ce8652e5c565343906cf8e4006",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
