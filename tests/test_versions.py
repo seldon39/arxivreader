@@ -432,6 +432,9 @@ class NeverTheCurrentPaper(Base):
             item = connection.execute("INSERT INTO profile_items (kind, label) VALUES ('author', 'A. B')").lastrowid
         counts = {c["category"]: c["count"] for c in profile.author_categories(item)["kept"]}
         self.assertEqual(counts["math.DG"], 1)
+        # un article seulement ouvert (pour voir qui est l'homonyme) n'est pas « gardé »
+        db.save_paper({**db.get_paper(ID), "id": "seen", "arxiv_id": "2404.00002", "categories": ["cs.LG"], "in_library": 0})
+        self.assertNotIn("cs.LG", [c["category"] for c in profile.author_categories(item)["kept"]])
 
     def test_never_added_to_library(self):
         archive_id = f"{ID}v1"
