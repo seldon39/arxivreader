@@ -241,6 +241,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             let fd = socket(AF_INET, SOCK_STREAM, 0)
             guard fd >= 0 else { return nil }
             defer { close(fd) }
+            // comme le serveur (uvicorn) : les connexions d'un serveur arrêté à l'instant (TIME_WAIT, ~30 s) ne rendent
+            // pas le port occupé ; un autre port changerait l'adresse, et la page perdrait son localStorage
+            var reuse: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
             var address = sockaddr_in()
             address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
             address.sin_family = sa_family_t(AF_INET)
