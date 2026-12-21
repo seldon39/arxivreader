@@ -893,7 +893,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   boxes/floats, lists, comments; code environments that the project or its local packages declare, such as
   `\lstnewenvironment` or `\newminted`, count as verbatim, `declared_verbatim`): comment blocks go before `\begin` of a statement or proof; the `todonotes` margin
   note (`\arxivreadertodo`, guarded by `\ifmmode\else\ifinner\else`) is never put inside verbatim, boxes, floats or
-  math (the comment stays). Arguments that TeX takes as they are (`LITERAL`: `\url`, the address of `\href`, `\path`,
+  math (the comment stays). Beamer talks get comments only, with a warning: frame bodies are inner mode, so no margin
+  note would show. Arguments that TeX takes as they are (`LITERAL`: `\url`, the address of `\href`, `\path`,
   `\mintinline`, `\lstinline`, `\Verb`) are skipped, so that `%20` is not read as a comment; a `[` left open inside an
   environment (half-open interval) is forgotten at its `\end`, and a section title closes any miscounted `{` or `[`; a
   margin note that climbs more than `FAR_CLIMB` lines is reported as approximate. Quotes (highlights) are found by their letters in the expanded text (`texsource.expand_with_origins`,

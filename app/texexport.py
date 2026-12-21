@@ -151,6 +151,7 @@ WORDS = {
                     "noPositions": "La source n'a pas pu être analysée avec ses positions : les notes sont en tête du fichier principal.",
                     "noDocument": "\\begin{document} introuvable : pas de notes en marge, seulement des commentaires.",
                     "sharedLine": "\\documentclass et \\begin{document} sont sur la même ligne : pas de notes en marge, seulement des commentaires.",
+                    "beamer": "Présentation beamer : les notes en marge ne s'afficheraient pas sur les diapositives, seulement des commentaires (le PDF ne change pas).",
                     "large": "La copie du projet « {folder} » est volumineuse ({files} fichiers utilisés par l'article, {size} Mo) : vérifiez son contenu avant de la partager."}},
     "en": {"proof": "Proof of {label}", "highlight": "Highlighted passage, page {page}", "htmlHighlight": "Highlighted passage",
            "zone": "Region of page {page}", "pin": "Pinned note, page {page}", "htmlNote": "Note",
@@ -214,6 +215,7 @@ WORDS = {
                     "noPositions": "The source could not be analysed with its positions: the notes are at the top of the main file.",
                     "noDocument": "\\begin{document} not found: no margin notes, comments only.",
                     "sharedLine": "\\documentclass and \\begin{document} are on the same line: no margin notes, comments only.",
+                    "beamer": "Beamer presentation: margin notes would not show on the slides, comments only (the PDF does not change).",
                     "large": "The copy of the project \"{folder}\" is large ({files} files used by the paper, {size} MB): check its content before sharing it."}},
 }
 ERRORS = {"fr": {"main": "Fichier principal introuvable : {path}",
@@ -1470,6 +1472,12 @@ class Plan:
         self.known = Known(_known_words(self.located["text"]) if self.located else set())
         if self.located:  # \eqref : amsmath chargé (ses environnements sont alors disponibles)
             self.known.refs = references(self.saved or {}, self.located["text"], "env:pmatrix" in self.known)
+        # beamer : \\ifinner vrai dans les diapositives, aucune note en marge ne s'y afficherait — commentaires seuls
+        source = self.located["text"] if self.located else _strip_comments(self.files.get(self.main.name, ""))
+        self.beamer = mode == "todo" and bool(re.search(r"\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*beamer\s*\}",
+                                                        source.partition("\\begin{document}")[0]))
+        if self.beamer:
+            self.warnings.append(self.words["warn"]["beamer"])
         self.notes = [n for n in annotations.list_for(pid) if n["kind"] != "proof" and export.has_notes([n])]
         self.lost = {n["uid"] for n in texfile.notes_to_check(pid)}
         self.lost_context = texfile.lost_notes(paper_dir(pid)) if self.lost else {}  # énoncé d'avant la recompilation
@@ -1912,7 +1920,7 @@ class Plan:
                     self._unplace(entry, "position")
                     continue
                 entry["line"] = line
-            if self.mode != "todo" or entry["precision"] not in ("exact", "approx"):
+            if self.mode != "todo" or self.beamer or entry["precision"] not in ("exact", "approx"):
                 entry["todoLine"] = None
                 continue
             if not ((entry.get("note") or "").strip() or entry.get("review")):
@@ -2193,7 +2201,7 @@ def _magic_end(lines):
 
 
 def _header(plan, counts, date):
-    words, mode = plan.words, plan.mode
+    words, mode = plan.words, "comments" if plan.beamer else plan.mode
     lines = [f"% {MARK} {words['headTitle'].format(date=date, mode=words['modes'][mode])}",
              "% " + words["headCounts"].format(**{k: counts[k] for k in ("total", "exact", "approx", "unplaced", "header")})]
     lines += [f"% {line}" for line in words["headRemove"]]
@@ -2705,13 +2713,13 @@ def summary(pid, mode, language, layout="wide", endnotes=True):
             "synctex": plan.sync is not None, "files": len(plan.copy), "size": plan.size, "unused": plan.unused,
             "folder": str(plan.root),
             "warnings": plan.warnings,
-            "todoMacro": MACRO if mode == "todo" else None, "mode": mode, "layout": plan.layout,
+            "todoMacro": MACRO if mode == "todo" and not plan.beamer else None, "mode": mode, "layout": plan.layout,
             "endnotes": len(plan.long_entries)}
 
 
 def _readme(plan, counts, date):
     words = plan.words
-    mode = words["modes"][plan.mode]
+    mode = words["modes"]["comments" if plan.beamer else plan.mode]
     lines = [line.format(date=date, name=plan.root.name, mode=mode,
                          counts=words["counts"].format(**{k: counts[k] for k in ("total", "exact", "approx", "unplaced", "header")}))
              for line in words["readme"]]

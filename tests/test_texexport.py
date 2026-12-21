@@ -1006,6 +1006,24 @@ class Fixes(Setup):
             inside = text.split("\\begin{python}\n")[1].split("\\end{python}")[0]
             self.assertEqual(inside, "def zyzzyva(alphabet):\n    return alphabet\n", mode)
 
+    def test_beamer_talk_gets_comments_only(self):
+        source = ("\\documentclass[11pt]{beamer}\n\\begin{document}\n\\begin{frame}\nSome uniquely placed words.\n"
+                  "\\end{frame}\n\\end{document}\n")
+        (self.project / "main.tex").write_text(source, encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        self.pdf_note(pid, "Some uniquely placed words", "Slide note")
+        for language in ("fr", "en"):
+            summary = texexport.summary(pid, "todo", language)
+            self.assertIn(texexport._words(language)["warn"]["beamer"], summary["warnings"])
+            self.assertEqual((summary["todoMacro"], summary["endnotes"]), (None, 0))
+        text = self.annotated("todo", "main.tex")
+        self.assertIn("% Slide note", text)
+        self.assertNotIn(texexport.MACRO + "[", text)
+        self.assertNotIn("todonotes}", text)
+        self.assertIn(texexport._words("fr")["modes"]["comments"], text)
+        self.assertEqual(strip_notes(text), source)
+        self.assertNotIn(texexport._words("fr")["warn"]["beamer"], texexport.summary(pid, "comments", "fr")["warnings"])
+
     def test_far_climb_said_approximate(self):
         body = "\\begin{figure}\n" + "\n" * texexport.FAR_CLIMB + "words far inside the float\n\\end{figure}\n"
         (self.project / "main.tex").write_text("\\documentclass{article}\n\\begin{document}\n" + body
