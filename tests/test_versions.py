@@ -764,6 +764,46 @@ class NotesExport(Base):
         self.assertEqual(db.archives_of(ID), [])
         self.assertEqual([a["note"] for a in annotations.list_for(ID)], ["Fiche"])
 
+    def manual(self, paper_id=ID):
+        return library.load_structure(paper_id)["nodes"][0]["manual"]
+
+    def test_imported_proof_locations_reach_the_displayed_structure(self):
+        self.installed(2)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        chosen = self.file(export.paper_markdown(ID, "fr"))
+        annotations.clear_proof(ID, "S1.Thm1")
+        cleared = self.file(export.paper_markdown(ID, "fr"))
+        library.remove_paper(ID)  # « autre ordinateur » : article déjà là, sans choix
+        self.installed(2)
+        self.assertIsNone(self.manual())
+        self.assertEqual(notesync.import_files([chosen])["added"], 1)
+        self.assertEqual(self.manual(), "admitted")
+        self.assertEqual(notesync.import_files([cleared])["deleted"], 1)  # choix effacé ailleurs : détection rendue
+        self.assertIsNone(self.manual())
+
+    def test_proof_location_applied_to_a_version_downloaded_for_the_notes(self):
+        self.installed(1)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        exported = self.file(export.paper_markdown(ID, "fr"))
+        library.remove_paper(ID)
+        self.installed(2)
+        with mock.patch.object(library, "_start_version"):
+            notesync.import_files([exported])
+        with mock.patch.object(library, "fetch_metadata", return_value=metadata(1)), \
+             mock.patch.object(library, "fetch_html", side_effect=html), mock.patch.object(library, "fetch_source", return_value=None):
+            library.import_version(ID, 1)
+        self.assertEqual(self.manual(f"{ID}v1"), "admitted")
+
+    def test_proof_location_imported_during_the_download(self):
+        def arrives_meanwhile(arxiv_id, version, ar5iv=True):
+            annotations.set_proof(ID, "S1.Thm1", "admitted")
+            return html(arxiv_id, version)
+        with mock.patch.object(library, "fetch_metadata", return_value=metadata(2)), \
+             mock.patch.object(library, "fetch_html", side_effect=arrives_meanwhile), \
+             mock.patch.object(library, "fetch_source", return_value=None):
+            library.import_paper(ID)
+        self.assertEqual(self.manual(), "admitted")
+
     def test_report_counts_only_papers_really_added(self):
         report = {"papers": 0, "added": 0, "updated": 0, "unchanged": 0, "missing": []}
         self.installed(2)

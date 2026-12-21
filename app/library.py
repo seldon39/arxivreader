@@ -104,7 +104,19 @@ def import_paper(query, add_to_library=True, must_exist=False):
         paper_id = stored_key(arxiv_id)
         _latest[arxiv_id] = (time.monotonic(), meta.version)
         with paper_lock(paper_id):
-            return _import(paper_id, arxiv_id, meta, add_to_library, pending_source, must_exist=must_exist)
+            paper = _import(paper_id, arxiv_id, meta, add_to_library, pending_source, must_exist=must_exist)
+    _apply_proofs(paper_id)
+    return paper
+
+
+def _apply_proofs(paper_id):
+    """Après un téléchargement : emplacements de preuve arrivés entre-temps par un import de notes (hors paper_lock,
+    que reanalyze reprend)."""
+    try:
+        if annotations.proof_overrides(paper_id) and (structure := load_structure(paper_id)):
+            reanalyze(paper_id, structure)
+    except Exception as error:  # l'article est importé : la détection automatique reste affichée
+        log.warning("emplacements de preuve de %s non appliqués : %s", paper_id, error)
 
 
 def _import(paper_id, arxiv_id, meta, add_to_library, pending_source, ar5iv=True, same_source=None, must_exist=False):
@@ -623,6 +635,7 @@ def import_version(paper_id, version):
                 shutil.rmtree(paper_dir(archive_id), ignore_errors=True)
                 _rename(staging, paper_dir(archive_id))
                 db.save_paper({"id": archive_id, **_fields(arxiv_id, meta, source)})
+        _apply_proofs(archive_id)
     except Exception:
         # téléchargement impossible : plus de fiche en attente, sauf si des notes importées y sont déjà (réessai à l'ouverture)
         archive = db.get_paper(archive_id)

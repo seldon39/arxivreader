@@ -750,20 +750,16 @@ def _html_structure(paper_id, structure):
     return structure
 
 
-def _html_ready(paper):
-    return paper.get("source") in latexml.SOURCES and latexml.state(paper) == "ready"
-
-
 def _reanalyze(paper_id, structure):
     """Version HTML de LaTeXML affichée : sa structure, refaite sur sa page ; sinon celle de l'article."""
-    if _html_ready(checked_paper(paper_id)):
-        return _html_structure(paper_id, latexml.reanalyze(paper_id))
-    return library.reanalyze(paper_id, structure)
+    paper = checked_paper(paper_id)
+    result = latexml.reanalyze_shown(paper, structure)
+    return _html_structure(paper_id, result) if latexml.ready(paper) else result
 
 
 def _checked_node(paper_id, node_id):
     paper = checked_paper(paper_id)
-    structure = latexml.structure(paper_id) if _html_ready(paper) else library.load_structure(paper_id)
+    structure = latexml.structure(paper_id) if latexml.ready(paper) else library.load_structure(paper_id)
     if not structure or not any(n["id"] == node_id for n in structure["nodes"]):
         raise HTTPException(404, "Unknown statement")
     return structure

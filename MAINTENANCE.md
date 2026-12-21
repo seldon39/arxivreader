@@ -1174,7 +1174,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
 - **Notes between computers**: a deleted annotation leaves a row in `annotation_deletions` (uid, paper, date), carried by
   the export so that an import does not bring it back (the latest change wins; forgotten after about a year); `db._one_row_per_statement` merges
   duplicates once and creates the unique partial indexes `annotations_single` and `annotations_general`: a new kind of
-  annotation that must exist once per statement has to be excluded from, or added to, those indexes.
+  annotation that must exist once per statement has to be excluded from, or added to, those indexes. A proof location set
+  or cleared by an import is only seen once the structure is analysed again: `latexml.reanalyze_shown` (shared with the
+  proofs routes) for a paper already there, `library._apply_proofs` after a download that ends later.
 - **Reading position** (`papers.position`, 200 characters): `id`, `id@pixels` or `pdf:page:top`
   (`position.js`). An old app reads the PDF form as an unknown id and ignores it; keep the forms prefix-compatible. The
   history of jumps (`trail.js`) stores anchors (element and offset, or PDF page and height), never raw pixels, since the layout changes with the

@@ -12,6 +12,7 @@ import base64
 import hashlib
 import io
 import json
+import logging
 import os
 import platform
 import re
@@ -23,7 +24,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from . import annotations, db, library
+from . import annotations, db, latexml, library
 
 FORMAT = 1
 MARK = "arxivreader-data"
@@ -33,6 +34,7 @@ MAX_TEXT = 20_000_000
 MAX_IMAGES = 200_000_000  # images des zones du PDF, comptées à part du texte des notes
 FIELDS = ("uid", "kind", "target", "color", "quote", "note", "state", "author", "created_at", "updated_at")
 _key_lock = threading.Lock()
+log = logging.getLogger("arxivreader.notesync")
 
 
 # ---------- Clé de l'installation, appareils acceptés ----------
@@ -352,6 +354,7 @@ def _import_paper(payload, report, images=None):
     if not paper_id:
         return
     paper_id = _version_of_notes(payload.get("paper"), paper_id)
+    proofs = annotations.proof_overrides(paper_id)
     outcomes, repaired = [], False
     for item in payload.get("annotations") or []:
         outcome = annotations.import_one(paper_id, item)
@@ -365,3 +368,15 @@ def _import_paper(payload, report, images=None):
         report[outcome] += 1
     if (repaired or any(outcome != "unchanged" for outcome in outcomes)) and paper_id not in report["changed"]:
         report["changed"].append(paper_id)
+    if annotations.proof_overrides(paper_id) != proofs:
+        _refresh_proofs(paper_id)
+
+
+def _refresh_proofs(paper_id):
+    """Emplacements de preuve importés : structure affichée refaite (article pas encore là : son import les lira)."""
+    paper = db.get_paper(paper_id)
+    try:
+        if paper and paper.get("source") != library.PENDING and (structure := library.load_structure(paper_id)):
+            latexml.reanalyze_shown(paper, structure)
+    except Exception as error:  # notes importées : seul l'affichage attendra
+        log.warning("emplacements de preuve de %s non appliqués : %s", paper_id, error)

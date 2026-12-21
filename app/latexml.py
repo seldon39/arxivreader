@@ -27,7 +27,7 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from . import annotations, db, texfile, texstructure
+from . import annotations, db, library, texfile, texstructure
 from .library import paper_dir, write_atomic
 from .sanitize import sanitize_document
 from .structure import STRUCTURE_VERSION, classify, extract_structure
@@ -116,6 +116,17 @@ def structure(pid):
         return json.loads((html_dir(pid) / "structure.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def ready(paper):
+    """Version HTML faite et à jour : c'est elle que le lecteur affiche."""
+    return paper.get("source") in SOURCES and state(paper) == "ready"
+
+
+def reanalyze_shown(paper, previous):
+    """Structure refaite après un choix d'emplacement de preuve (route et import de notes) : celle de la version HTML
+    si elle est prête, sinon celle de l'article (`previous`)."""
+    return reanalyze(paper["id"]) if ready(paper) else library.reanalyze(paper["id"], previous)
 
 
 def reanalyze(pid):
