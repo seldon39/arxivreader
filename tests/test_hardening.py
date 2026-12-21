@@ -220,6 +220,37 @@ class Prune(Base):
         # il ne reste de ce jour que les articles gardés : la page doit le redemander, pas le croire complet
         self.assertEqual(db.get_settings()["feed.partialDays"], ["2020-01-02"])
 
+    def test_thinned_day_is_fetched_again_on_visit(self):
+        """Jour élagué dont il reste des articles : redemandé à arXiv (API de recherche, au-delà de l'OAI-PMH) quand on y
+        revient, une fois ; sans réseau, les articles gardés restent affichés."""
+        self.seed()
+        db.save_settings({"feed.partialDays": []})
+        with db.connect() as connection:
+            connection.execute("UPDATE feed_items SET announce_type = 'new'")
+        feedprune.prune(days=60)
+        client = TestClient(main.app, base_url=BASE)
+        with mock.patch.object(feed, "_fetch_day_api", side_effect=httpx.ConnectError("offline")):
+            answer = client.get("/api/feed", params={"day": "2020-01-02"})
+        self.assertEqual(answer.status_code, 200)
+        self.assertIn("2001.00002", [i["key"] for i in answer.json()["items"]])
+        back = {"key": "2001.00001", "arxiv_id": "2001.00001", "version": 1, "title": "Back", "authors": [], "abstract": "",
+                "categories": ["math.DG"], "primary_category": "math.DG", "announced": "2020-01-02", "announce_type": "new",
+                "link": ""}
+        with mock.patch.object(feed, "_fetch_day_api", return_value=[back]) as fetch, \
+             mock.patch.object(feed.relevance, "fetch_embeddings"), mock.patch.object(feed.journals, "fetch"):
+            answer = client.get("/api/feed", params={"day": "2020-01-02"})
+            client.get("/api/feed", params={"day": "2020-01-02"})
+        self.assertEqual(fetch.call_count, 1)
+        self.assertIn("2001.00001", [i["key"] for i in answer.json()["items"]])
+        self.assertTrue(answer.json()["partial"])  # lu par l'API de recherche : sans les nouvelles versions
+
+    def test_days_thinned_by_an_earlier_version(self):
+        self.seed()  # « feed.partialDays » : 2020-01-02, sans « feed.thinnedDays »
+        with db.connect() as connection:
+            connection.execute("DELETE FROM feed_items WHERE key IN ('2001.00001', 's2:old')")  # élagué auparavant
+        feedprune.prune(days=60)
+        self.assertEqual(db.get_settings()["feed.thinnedDays"], ["2020-01-02"])
+
     def test_days_without_items_are_forgotten(self):
         self.seed()
         with db.connect() as connection:

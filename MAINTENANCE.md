@@ -1160,8 +1160,10 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   (`citing`); embedding vectors are stored as float32 bytes (`pack` / `unpack`, which still reads the old JSON text). The
   file is compacted with `VACUUM` once at least `VACUUM_FROM` = 1000 rows are gone. A pruned day is forgotten from
   `feed.days` (otherwise the page would show it as loaded and empty); a day that kept some papers is thinned: it is
-  listed in the setting `feed.partialDays`; the day route (`main.py`) then fetches it again when the OAI-PMH is available
-  (`feed.oai_available`), and `feed.py` updates the mark when a day is fetched whole. Anything new that stores feed rows must say whether pruning may delete them.
+  listed in `feed.thinnedDays` (and in `feed.partialDays`); the day route (`main.py`) then fetches it again at the next
+  visit (search API beyond a week), showing the papers kept if that fails, and `feed._fetch_day` removes the mark.
+  `feed.partialDays` keeps its own meaning (read without the new versions; refetched while the OAI-PMH can give them,
+  `feed.oai_available`). Anything new that stores feed rows must say whether pruning may delete them.
 - **Review checked on demand**: `AIRequest.check` (`app/main.py`) is the id of a finished review (single or cross-review)
   whose critical and serious points the same assistant tries to refute (`ai.verify_review`; the checker is `ai.verifier`:
   a lighter model, `sonnet` for Claude, unless the reader chose another). It goes through `ai.build_prompt` like any other

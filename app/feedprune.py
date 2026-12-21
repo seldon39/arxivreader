@@ -76,13 +76,18 @@ def prune(days=KEEP_DAYS):
 
 def _forget_days(cutoff, left, thinned=()):
     """Jours élagués oubliés des réglages (feed.days) : sinon la page les croirait chargés et les montrerait vides.
-    Jours dont il ne reste que les articles gardés (`thinned`) : marqués partiels, la page les redemande."""
+    Jours dont il ne reste que les articles gardés (`thinned`) : marqués partiels, et notés dans « feed.thinnedDays »,
+    que la page redemande à arXiv (`feed.fetch_day` les en retire)."""
     settings = db.get_settings()
     days = settings.get("feed.days") or {}
     gone = [d for d in days if d < cutoff and d not in left]
     partial = settings.get("feed.partialDays") or []
-    if not gone and set(thinned) <= set(partial):
+    before = settings.get("feed.thinnedDays")
+    if before is None:  # élagages d'avant ce réglage : les jours anciens marqués partiels, redemandés une fois
+        before = [d for d in partial if d < cutoff]
+    again = sorted((set(before) | set(thinned)) & set(left))
+    if not gone and set(thinned) <= set(partial) and again == settings.get("feed.thinnedDays"):
         return
-    changes = {"feed.days": {d: n for d, n in days.items() if d not in gone}}
+    changes = {"feed.days": {d: n for d, n in days.items() if d not in gone}, "feed.thinnedDays": again}
     changes["feed.partialDays"] = sorted({d for d in partial if d not in gone} | set(thinned))
     db.save_settings(changes)

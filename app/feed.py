@@ -478,6 +478,8 @@ def _fetch_day(day, categories, api_key):
         fetched = settings.get("feed.days") or {}
         fetched[day] = len(items)
         changes = {"feed.days": fetched}
+        if day in (thinned := settings.get("feed.thinnedDays") or []):  # jour élagué, relu en entier
+            changes["feed.thinnedDays"] = [d for d in thinned if d != day]
         partial_days = set(settings.get("feed.partialDays") or [])
         if partial != (day in partial_days):
             changes["feed.partialDays"] = sorted(partial_days ^ {day})
