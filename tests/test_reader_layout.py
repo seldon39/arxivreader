@@ -179,6 +179,86 @@ function page() {  // une ouverture de l'article, dont une image échoue
         self.assertEqual(self.reloads(), 1)
 
 
+def node(code):
+    done = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, encoding="utf-8")
+    return json.loads(done.stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class CollapsedProofFigures(unittest.TestCase):
+    """Diagramme d'une preuve repliée : pas mis en page à la taille 0, et mis en page au dépliage."""
+
+    def run_reader(self, call):
+        return node("""
+let calls = [];
+const t = (key) => key;
+const layoutFigures = (cards) => calls.push(["figures", cards]);
+class Reader {
+%s
+%s
+%s
+  markWideMath(root) { calls.push(["math", root.name]); }
+  updateFoldButton() {}
+  relayout(change) { change(); }
+}
+const toggle = { setAttribute() {}, querySelector: () => ({}) };
+const proof = (name, inside) => ({ name, contains: (card) => inside.includes(card), querySelector: () => toggle,
+  classList: { on: true, toggle(_, value) { this.on = value; }, contains() { return this.on; } } });
+const reader = new Reader();
+reader.figures = ["a", "b"];
+const first = proof("p1", ["a"]);
+reader.content = { name: "content", contains: () => true, querySelectorAll: () => [first, proof("p2", ["b"])] };
+%s;
+console.log(JSON.stringify(calls));
+""" % (jsfunction.method_source("reader.js", "setProof"), jsfunction.method_source("reader.js", "layoutUnfolded"),
+       jsfunction.method_source("reader.js", "foldAll"), call))
+
+    def test_unfolding_lays_out_the_proof_only(self):
+        self.assertEqual(self.run_reader("reader.setProof(first, false)"), [["figures", ["a"]], ["math", "p1"]])
+        self.assertEqual(self.run_reader("reader.setProof(first, true)"), [])
+        self.assertEqual(self.run_reader("reader.setProof(first, false, { update: false })"), [])
+
+    def test_unfold_all_lays_out_once(self):
+        self.assertEqual(self.run_reader("reader.foldAll()"), [["figures", ["a", "b"]], ["math", "content"]])
+
+    def test_copies_are_laid_out_again_when_their_width_changes(self):
+        """Fiche des dépendances : volet redimensionné, ou ouvert après coup."""
+        widths = node("""
+let resize, laid = [];
+class ResizeObserver { constructor(run) { resize = run; } observe() {} }
+const root = { clientWidth: 0, querySelectorAll: () => ["card"] };
+const layoutFigures = () => laid.push(root.clientWidth);
+%s
+followCopies(root);
+for (const width of [0, 300, 300, 260]) { root.clientWidth = width; resize(); }
+console.log(JSON.stringify(laid));
+""" % jsfunction.source_of("figures.js", "followCopies"))
+        self.assertEqual(widths, [300, 260])
+
+    def test_copy_keeps_what_lays_out_its_labels(self):
+        """Aperçu et fiche des dépendances : cloneNode ne recopie pas les propriétés des étiquettes."""
+        copied = node("""
+%s
+class Reader {
+%s
+}
+const nothing = { querySelectorAll: () => [], classList: { remove() {} }, removeAttribute() {} };
+const label = (props) => ({ ...props, querySelector: () => "mark" });
+const card = (labels) => ({ matches: () => false, querySelectorAll: () => labels });
+const copy = label({});
+const statement = (copied) => ({ ...nothing, matches: () => false,
+  querySelectorAll: (selector) => (selector === ".figure-card" ? [copied] : []) });
+const element = { ...statement(card([label({ basePx: 13, geometry: "g", paragraph: true })])),
+  cloneNode: () => statement(card([copy])) };
+new Reader().clean(element);
+console.log(JSON.stringify(copy));
+""" % (jsfunction.source_of("figures.js", "copyCard"), jsfunction.method_source("reader.js", "clean")))
+        self.assertEqual((copied["basePx"], copied["geometry"], copied["paragraph"], copied["baselineMark"]), (13, "g", True, "mark"))
+        reader = (ROOT / "static/js/reader.js").read_text(encoding="utf-8")
+        self.assertIn('layoutFigures(box.querySelectorAll(".figure-card"))', reader)  # aperçu
+        self.assertIn("followCopies(card)", reader)  # fiche
+
+
 @unittest.skipUnless(shutil.which("node"), "Node absent")
 class GraphDeselect(unittest.TestCase):
     """Graphe des dépendances : un clic à côté des énoncés revient au graphe sans énoncé choisi."""

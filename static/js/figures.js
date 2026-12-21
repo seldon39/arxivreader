@@ -45,6 +45,7 @@ function layoutFigure(card) {
   const svg = card.querySelector(":scope > svg");
   const labels = card.querySelectorAll(":scope > .figure-label");
   const scale = viewBoxScale(svg);
+  if (!scale) return; // dessin pas affiché (preuve repliée) : mis en page au dépliage, pas à la taille 0
   let shapes = null; // formes du dessin, calculées une fois par mise en page (seulement s'il y a un paragraphe)
   const box = svg.viewBox?.baseVal;
   let minX = 0;
@@ -270,6 +271,28 @@ export function layoutFigures(cards) {
   for (let pass = 0; pass < 2; pass++) cards.forEach((card) => { if (card.isConnected) layoutFigure(card); });
 }
 
+// Copie d'une figure (agrandie, aperçu, fiche) : propriétés de mise en page des étiquettes, que cloneNode ne recopie pas
+export function copyCard(card, copy) {
+  const originals = card.querySelectorAll(":scope > .figure-label");
+  copy.querySelectorAll(":scope > .figure-label").forEach((label, i) => {
+    Object.assign(label, { matrix: originals[i].matrix, geometry: originals[i].geometry, basePx: originals[i].basePx,
+      metrics: originals[i].metrics, paragraph: originals[i].paragraph, baselineMark: label.querySelector(":scope > .figure-baseline") });
+  });
+}
+
+// Figures copiées dans `root` : étiquettes à la taille de la copie, reprises quand sa largeur change (volet redimensionné,
+// ou ouvert après coup)
+export function followCopies(root) {
+  const cards = [...root.querySelectorAll(".figure-card")];
+  if (!cards.length) return;
+  let width = 0;
+  new ResizeObserver(() => {
+    if (root.clientWidth === width) return;
+    width = root.clientWidth;
+    layoutFigures(cards);
+  }).observe(root);
+}
+
 // ---------- Figure en grand ----------
 // Fenêtre superposée (<dialog> modal) : l'article reste visible, grisé, derrière ; × , Échap ou un clic
 // sur le fond la ferment. Un dessin TikZ est recopié puis remis en page à la nouvelle taille
@@ -283,12 +306,7 @@ export function openFigure(target, { closeLabel = "Close", onLink = null } = {})
   let card = null;
   if (target.matches(".figure-card")) {
     card = target.cloneNode(true);
-    // propriétés de mise en page des étiquettes (non recopiées par cloneNode)
-    const originals = target.querySelectorAll(":scope > .figure-label");
-    card.querySelectorAll(":scope > .figure-label").forEach((label, i) => {
-      Object.assign(label, { matrix: originals[i].matrix, geometry: originals[i].geometry, basePx: originals[i].basePx,
-        metrics: originals[i].metrics, paragraph: originals[i].paragraph, baselineMark: label.querySelector(":scope > .figure-baseline") });
-    });
+    copyCard(target, card);
     card.classList.remove("centered");
     frame.append(card);
   } else {

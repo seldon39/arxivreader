@@ -849,6 +849,9 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   and lists as blocks, bullet on the line of its text: everything in there is `span`), positioned by the top of its box and kept inside the smallest shape of the drawing that contains it
   (`figures.shapesOf`, same margin on the right as on the left, font reduced by at most a quarter if it is too tall); drawings
   "remember picture, overlay" (1 × 1 with no stroke) hidden (`figure-overlay`), as on arXiv.
+  All labels are placed in pixels of the displayed drawing: a drawing that is not displayed (folded proof) is skipped and
+  laid out when the proof is unfolded (`reader.layoutUnfolded`); a copy (enlarged figure, hover preview, Dependencies
+  card) needs `figures.copyCard` (`cloneNode` loses the labels' layout properties) and then a layout of its own.
 
 - Imported TeX files (`texfile.py`): compiled in `<temp>/arxivreader-tex-<uid>/<id>` (plain `arxivreader-tex` on Windows), never in the user's
   folder (latexmk `-outdir`); the root is created with mode 0700 and refused (`TexError`) if it is a link or belongs to someone else
