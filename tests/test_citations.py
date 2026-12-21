@@ -75,6 +75,17 @@ class Citations(unittest.TestCase):
         self.citing["ArXiv:2601.00003"].append(paper("later", "Later citation", "2610.00010"))
         self.assertEqual([n["key"] for n in citations.check(force=True)], ["2610.00010"])
 
+    def test_first_pass_interrupted(self):
+        """Semantic Scholar en panne au milieu du premier passage : les citations déjà lues ne gonflent pas la pastille."""
+        alerts.unseen()
+        second = self.citing.pop("ArXiv:2601.00002")
+        self.assertEqual(citations.check(force=True), [])
+        self.assertIn("2610.00001", {i["key"] for i in feed.list_items("arxiv")})
+        self.assertEqual(alerts.unseen(), [])
+        self.citing["ArXiv:2601.00002"] = second
+        self.assertEqual(citations.check(force=True), [])
+        self.assertEqual((self.notified, alerts.unseen()), ([], []))
+
     def test_library_from_before_the_polled_setting(self):
         """Réglages d'une version précédente : liste connue non vide, les articles actuels comptent comme relevés ;
         liste vide (vérification faite sans « Mes articles »), rien n'est annoncé."""

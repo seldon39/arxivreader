@@ -649,7 +649,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   recognizing a followed author goes through it. Categories normalized as arXiv writes them (`profile.clean_category`).
 - Citation alerts (`citations.check`): the setting `citations.polled` lists the reader's papers ("My papers") whose
   citations have been read once; at a paper's first reading its existing citations are shown in the feed but marked seen
-  and not announced (unless they also cite a paper already polled). Without any such paper nothing is recorded.
+  and not announced (unless they also cite a paper already polled), even when the pass is interrupted. Without any such
+  paper nothing is recorded.
 
 - Assistant and documents without text or too long: a scanned PDF (`ai.without_text`) sends the pages around the
   question as JPEG (7 before, 3 after, 12 MB at most: the furthest ones left out); a document beyond
