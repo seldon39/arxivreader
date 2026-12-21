@@ -109,10 +109,13 @@ class EmptyAnswer(ProfileSort):
         with mock.patch.object(search, "_fetch", side_effect=answers) as fetch, \
                 mock.patch.object(search.relevance, "score_items", side_effect=lambda batch: batch), \
                 mock.patch.object(search.relevance, "fetch_embeddings"):
-            with self.assertRaises(search.SearchError):
+            with self.assertRaisesRegex(search.SearchError, "^bad-response$"):  # code traduit par search.js
                 search.search([{"field": "all", "value": "x"}], sort="profile")
             self.assertEqual(search.search([{"field": "all", "value": "x"}], sort="profile")["total"], 1)  # redemandé
         self.assertEqual(fetch.call_count, 2)
+        # identifiant inexistant : aucun résultat, pas une erreur
+        with mock.patch.object(search, "_fetch", return_value=([], 1)):
+            self.assertEqual(search.search([{"field": "id", "value": "2613.00001"}], sort="profile")["items"], [])
         # tous croisés : un lot vide après le filtre est un vrai résultat, gardé
         with mock.patch.object(search, "_fetch", return_value=([item], 1)) as fetch, \
                 mock.patch.object(search.relevance, "score_items", side_effect=lambda batch: batch):

@@ -172,7 +172,7 @@ export async function renderSearch(root, params = null) {
       drawResults();
       resultsBox.scrollIntoView({ block: "start", behavior: request.page ? "smooth" : "auto" });
     } catch (error) {
-      if (token === running) toastError(error);
+      if (token === running) toastError(error.message === "bad-response" ? new Error(t("onboarding.error.bad-response")) : error);
     } finally {
       if (token === running) { go.disabled = false; busy.hidden = true; }
     }
