@@ -1273,6 +1273,7 @@ async def feed_items(view: str = "arxiv", day: str | None = None):
             raise HTTPException(400, "Bad day")
         # jour pas encore chargé, ou chargé sans les nouvelles versions alors que l'OAI-PMH peut les donner
         stale = day in (settings.get("feed.partialDays") or []) and feed.oai_available(day)
+        thinned = day in (settings.get("feed.thinnedDays") or [])  # élagué : il n'en reste que les articles gardés
         if day not in days and day > max(days, default="") and day <= feed.now()[:10]:
             # jour plus récent que tout ce qui est en base : sans doute celui du flux RSS (rapide), d'abord
             try:
@@ -1280,14 +1281,16 @@ async def feed_items(view: str = "arxiv", day: str | None = None):
                 days = feed.known_days()
             except Exception:
                 pass  # flux indisponible : par l'OAI-PMH ou l'API ci-dessous
-        if (day not in days or stale) and day <= feed.now()[:10]:
+        if (day not in days or stale or thinned) and day <= feed.now()[:10]:
             try:
                 await run_in_threadpool(feed.fetch_day, day, settings.get("feedCategories") or None,
                                         _s2_key(settings))
             except httpx.TimeoutException:
-                return JSONResponse({"error": "arxiv-timeout"}, status_code=504)
+                if not thinned:  # jour élagué : les articles gardés sont montrés, redemandé à la prochaine visite
+                    return JSONResponse({"error": "arxiv-timeout"}, status_code=504)
             except Exception as error:
-                return _failed(error)
+                if not thinned:
+                    return _failed(error)
             days = feed.known_days()
     latest = max((d for d, n in days.items() if n), default=None)
     settings = db.get_settings()

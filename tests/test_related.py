@@ -205,6 +205,20 @@ class Related(unittest.TestCase):
         self.assertIsNone(data["builtAt"])
         self.assertIsNone(related._cached("0806.2370"))
 
+    def test_refused_key(self):
+        """Clé Semantic Scholar refusée (401, 403) : la page le dit, pas « vérifiez la connexion » ; sans clé, indisponible."""
+        import re
+        for status, key, code in [(403, "expired", "bad-key"), (401, "typo", "bad-key"), (403, None, "unavailable")]:
+            client = mock.Mock()
+            client.get.return_value = client.post.return_value = httpx.Response(status, request=httpx.Request("GET", "https://s2"))
+            with mock.patch.object(related.s2, "pace"), mock.patch.object(related, "_wait"):
+                for call in (lambda: related._get(client, "u", key), lambda: related._batch(client, ["a"], "title", key, "second")):
+                    with self.assertRaises(related.RelatedError) as caught:
+                        call()
+                    self.assertEqual(str(caught.exception), code)
+        texts = (pathlib.Path(__file__).resolve().parent.parent / "static" / "js" / "i18n.js").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r'"related\.error\.bad-key": "', texts)), 2)  # français et anglais
+
     def test_short_batch_answer(self):
         # Semantic Scholar rend moins de fiches que demandé, ou une fiche nulle : candidats sans références, pas d'erreur
         saved = self.fake

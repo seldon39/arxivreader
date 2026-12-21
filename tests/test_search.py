@@ -97,6 +97,33 @@ class ProfileSort(unittest.TestCase):
         self.assertEqual(second["items"][0]["arxiv_id"], "2601.00034")
 
 
+class EmptyAnswer(ProfileSort):
+    """Page vide passagère d'arXiv (des résultats annoncés, aucune entrée) : une erreur, rien n'est gardé."""
+
+    def test_rank_and_pages(self):
+        from unittest import mock
+        from app import search
+        item = {"key": "2601.00001", "arxiv_id": "2601.00001", "version": 1, "title": "Paper", "authors": [], "abstract": "",
+                "categories": ["math.DG"], "primary_category": "math.DG", "announced": "2026-01-01", "link": ""}
+        answers = [([], 1234), ([item], 1234)]
+        with mock.patch.object(search, "_fetch", side_effect=answers) as fetch, \
+                mock.patch.object(search.relevance, "score_items", side_effect=lambda batch: batch), \
+                mock.patch.object(search.relevance, "fetch_embeddings"):
+            with self.assertRaisesRegex(search.SearchError, "^bad-response$"):  # code traduit par search.js
+                search.search([{"field": "all", "value": "x"}], sort="profile")
+            self.assertEqual(search.search([{"field": "all", "value": "x"}], sort="profile")["total"], 1)  # redemandé
+        self.assertEqual(fetch.call_count, 2)
+        # identifiant inexistant : aucun résultat, pas une erreur
+        with mock.patch.object(search, "_fetch", return_value=([], 1)):
+            self.assertEqual(search.search([{"field": "id", "value": "2613.00001"}], sort="profile")["items"], [])
+        # tous croisés : un lot vide après le filtre est un vrai résultat, gardé
+        with mock.patch.object(search, "_fetch", return_value=([item], 1)) as fetch, \
+                mock.patch.object(search.relevance, "score_items", side_effect=lambda batch: batch):
+            for _ in range(2):
+                self.assertEqual(search.search([{"field": "all", "value": "y"}], ["math.FA"], cross=False, sort="newest")["total"], 0)
+        self.assertEqual(fetch.call_count, 1)
+
+
 class CrossExcluded(ProfileSort):
     """Articles croisés exclus : lot lu d'un coup, filtré, puis découpé en pages pleines (total exact)."""
 

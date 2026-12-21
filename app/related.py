@@ -113,8 +113,10 @@ RETRIES = (3, 6, 12, 20)  # sans clé, le quota de Semantic Scholar est partagé
 UNKEYED_PAUSE = 1.2  # sans clé : une requête toutes les 1,2 s, comme toujours (avec une clé : s2.pace)
 
 
-def _answer(response):
-    """Réponse JSON de Semantic Scholar, ou une erreur dont la page dit la cause."""
+def _answer(response, keyed=False):
+    """Réponse JSON de Semantic Scholar, ou une erreur dont la page dit la cause. `keyed` : requête faite avec une clé."""
+    if response.status_code in (401, 403):  # clé expirée ou mal saisie ; sans clé : refus passager
+        raise RelatedError("bad-key" if keyed else "unavailable")
     if response.status_code == 404:
         raise RelatedError("not-found")
     if response.status_code == 429:
@@ -129,7 +131,7 @@ def _answer(response):
 
 
 def _get(client, url, api_key=None, **params):
-    data = _answer(with_retry(s2.paced(lambda: client.get(url, params=params), api_key, _wait), retry_on=(429, 503, 504), delays=RETRIES, sleep=_wait))
+    data = _answer(with_retry(s2.paced(lambda: client.get(url, params=params), api_key, _wait), retry_on=(429, 503, 504), delays=RETRIES, sleep=_wait), bool(api_key))
     if not isinstance(data, dict):
         raise RelatedError("bad-response")
     return data
@@ -380,7 +382,7 @@ def _batch(client, ids, fields, api_key, step):
             _wait(UNKEYED_PAUSE)  # avec une clé : s2.paced, commun à toute l'application (interruptible aussi)
         batch = ids[start:start + 500]
         answer = _answer(with_retry(s2.paced(lambda: client.post(f"{S2}/paper/batch", params={"fields": fields}, json={"ids": batch}), api_key, _wait),
-                                    retry_on=(429, 503, 504), delays=RETRIES, sleep=_wait))
+                                    retry_on=(429, 503, 504), delays=RETRIES, sleep=_wait), bool(api_key))
         if not isinstance(answer, list):
             raise RelatedError("bad-response")
         answer = answer[:len(batch)] + [None] * (len(batch) - len(answer))  # réponse écourtée : fiches inconnues

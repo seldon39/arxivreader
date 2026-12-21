@@ -81,8 +81,6 @@ def repair_abstracts(batch=50):
     repaired = 0
     with _client() as client:
         for start in range(0, len(ids), batch):
-            if start:
-                time.sleep(3)  # arXiv : une requête toutes les 3 s au plus
             chunk = ids[start:start + batch]
             response = api_get(client, {"id_list": ",".join(chunk), "max_results": len(chunk)})
             response.raise_for_status()
@@ -147,6 +145,15 @@ def parse_rss(xml_text):
 
 FOLLOWED_DAYS = 45  # articles récents des auteurs suivis : section du feed, alertes
 
+# Auteur suivi trouvé sur un article déjà en base. Enregistré par les recommandations ou les citations (sans catégories) :
+# catégories, date et auteurs d'arXiv, faute de quoi la règle de l'auteur suivi (catégories gardées) l'écarterait
+_BARE = "feed_items.in_arxiv = 0 AND COALESCE(feed_items.categories, '[]') = '[]'"
+FOLLOWED_UPDATE = "followed = 1, " + ", ".join(
+    f"{column} = CASE WHEN {_BARE} THEN excluded.{column} ELSE feed_items.{column} END"
+    for column in ("categories", "primary_category", "announced", "authors")) + (
+    ", abstract = CASE WHEN feed_items.in_arxiv = 0 THEN COALESCE(NULLIF(feed_items.abstract, ''), excluded.abstract) "
+    "ELSE feed_items.abstract END")
+
 
 def _store(connection, item, followed=False, keep_announce=False):
     """`keep_announce` : jour et type d'annonce approchés (API de recherche) ; ceux déjà connus par le RSS
@@ -159,7 +166,7 @@ def _store(connection, item, followed=False, keep_announce=False):
                primary_category, announce_type, announced, in_arxiv, followed, link, fetched_at, journal_ref, doi)
            VALUES (:key, :arxiv_id, :version, :title, :authors, :abstract, :categories,
                :primary_category, :announce_type, :announced, :in_arxiv, :followed, :link, :fetched_at, :journal_ref, :doi)
-           ON CONFLICT(key) DO UPDATE SET {"followed = 1" if followed else
+           ON CONFLICT(key) DO UPDATE SET {FOLLOWED_UPDATE if followed else
                "version = excluded.version, title = excluded.title, authors = excluded.authors, "
                "abstract = excluded.abstract, categories = excluded.categories, "
                "primary_category = excluded.primary_category, " + announce +
@@ -480,6 +487,8 @@ def _fetch_day(day, categories, api_key):
         fetched = settings.get("feed.days") or {}
         fetched[day] = len(items)
         changes = {"feed.days": fetched}
+        if day in (thinned := settings.get("feed.thinnedDays") or []):  # jour élagué, relu en entier
+            changes["feed.thinnedDays"] = [d for d in thinned if d != day]
         partial_days = set(settings.get("feed.partialDays") or [])
         if partial != (day in partial_days):
             changes["feed.partialDays"] = sorted(partial_days ^ {day})
@@ -545,10 +554,12 @@ def refresh_recommendations(api_key=None, limit=60):
                        s2_rank, link, fetched_at)
                    VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?, ?)
                    ON CONFLICT(key) DO UPDATE SET s2_rank = excluded.s2_rank,
-                       title = CASE WHEN feed_items.in_arxiv = 1 THEN feed_items.title ELSE excluded.title END,
-                       authors = CASE WHEN feed_items.in_arxiv = 1 THEN feed_items.authors ELSE excluded.authors END,
+                       title = CASE WHEN feed_items.in_arxiv = 1 THEN feed_items.title
+                                    ELSE COALESCE(NULLIF(excluded.title, ''), feed_items.title) END,
+                       authors = CASE WHEN feed_items.in_arxiv = 1 THEN feed_items.authors
+                                      ELSE COALESCE(NULLIF(excluded.authors, '[]'), feed_items.authors) END,
                        abstract = CASE WHEN feed_items.in_arxiv = 1 THEN feed_items.abstract
-                                       ELSE COALESCE(excluded.abstract, feed_items.abstract) END""",  # résumé absent chez S2 : gardé
+                                       ELSE COALESCE(NULLIF(excluded.abstract, ''), feed_items.abstract) END""",  # absent chez S2 (vide) : gardé
                 (key, arxiv_id, tex_text(paper.get("title")),
                  json.dumps([a.get("name", "") for a in paper.get("authors") or []], ensure_ascii=False),
                  tex_text(paper.get("abstract")), paper.get("publicationDate") or str(paper.get("year") or ""),
@@ -666,8 +677,6 @@ def lookup_ids(text, limit=200):
                     "primary_category": primary.get("term") if primary is not None else "",
                     "published": (entry.findtext(f"{ATOM}published") or "")[:10],
                 }
-            if start + 50 < len(ids):
-                time.sleep(3)
     with db.connect() as connection:
         library = {r["arxiv_id"]: r["id"] for r in connection.execute("SELECT id, arxiv_id FROM papers WHERE in_library = 1")}
     papers = [dict(found[i], libraryId=library.get(i)) for i in ids if i in found]

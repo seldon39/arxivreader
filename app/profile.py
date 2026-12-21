@@ -93,7 +93,7 @@ def author_categories(item_id, paper_key=None):
         rows = [dict(r) for r in connection.execute(
             "SELECT f.key, f.arxiv_id, f.authors, f.categories, f.in_arxiv, s.status FROM feed_items f "
             "LEFT JOIN feed_status s ON s.key = f.key")]
-        rows += [dict(r, in_arxiv=1) for r in connection.execute("SELECT id AS key, arxiv_id, authors, categories FROM papers WHERE archived_of IS NULL")]
+        rows += [dict(r, in_arxiv=1) for r in connection.execute("SELECT id AS key, arxiv_id, authors, categories FROM papers WHERE archived_of IS NULL AND in_library = 1")]
     seen = set()
     for row in rows:
         key = row["arxiv_id"] or row["key"]
@@ -233,7 +233,6 @@ def prefill(owner, api_key=None):
         if _initials_only(label):  # « X. Ma » : prénom complet retrouvé sur arXiv si possible
             colleagues = {k for k, c in cited_authors.items() if c >= 2 and k != key}
             label = complete_author_name(label, categories, colleagues) or label
-            time.sleep(3.1)
         add_item("author", label, source="suggested")
         if sum(1 for i in list_items() if i["kind"] == "author") >= 12:
             break
@@ -326,11 +325,41 @@ def _fields(category):
     return {"computing"} if archive in COMPUTING else {archive}
 
 
-def followed_author_papers(categories, per_author=30, days=60, stop=None):
+FOLLOWED_PAGE = 200  # résultats par requête
+FOLLOWED_PAGES = 5   # au plus par auteur : un nom très répandu (« Wang ») en a des milliers sur la période
+
+
+def _by_surname(client, surname, since, stop):
+    """Entrées « au:<nom> », de la plus récente jusqu'à `since`, page par page (les homonymes passent devant) ;
+    second résultat : arXiv refuse les requêtes (les entrées déjà lues sont rendues)."""
+    found = []
+    for page in range(FOLLOWED_PAGES):
+        if stop is not None and stop.is_set():
+            break
+        try:
+            response = api_get(client, {
+                "search_query": f"au:{surname}", "sortBy": "submittedDate", "sortOrder": "descending",
+                "start": page * FOLLOWED_PAGE, "max_results": FOLLOWED_PAGE})
+        except ArxivRateLimited:
+            return found, True
+        except httpx.HTTPError:
+            if page:  # page suivante en panne : les précédentes sont gardées, l'auteur suivant est cherché
+                break
+            raise
+        if response.status_code != 200:
+            break
+        entries = ET.fromstring(response.text).findall(f"{ATOM}entry")
+        found += entries
+        if len(entries) < FOLLOWED_PAGE or (entries[-1].findtext(f"{ATOM}published") or "")[:10] < since:
+            break
+    return found, False
+
+
+def followed_author_papers(categories, days=60, stop=None):
     """Articles récents des auteurs suivis (toutes catégories).
 
     L'API arXiv cherche « au:Marinescu_G » à l'identique (« G. Marinescu » seulement) : on demande
-    donc le nom de famille seul, un auteur à la fois (3 s entre deux requêtes, comme le demande arXiv),
+    donc le nom de famille seul, un auteur à la fois (au rythme d'api_get, commun à toute l'application),
     puis on filtre l'initiale du prénom et, pour un auteur connu seulement par son initiale, les
     catégories (les homonymes sont fréquents hors des mathématiques). Un nom complet suivi (« Lei Wang ») retient
     aussi la forme à initiale (« L. Wang », relevance.same_person) ; dans tous les cas l'article doit être du même
@@ -342,24 +371,15 @@ def followed_author_papers(categories, per_author=30, days=60, stop=None):
     since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days * 86400))
     papers = {}
     with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=40) as client:
-        for index, author in enumerate(authors):
+        for author in authors:
             if stop is not None and stop.is_set():
                 break
             surname = _surname(author)
             if not surname:
                 continue
-            if index:
-                time.sleep(3.1)
-            try:
-                response = api_get(client, {
-                    "search_query": f"au:{surname}", "sortBy": "submittedDate", "sortOrder": "descending",
-                    "max_results": per_author})
-            except ArxivRateLimited:  # refus d'arXiv : on s'arrête là, les auteurs déjà lus sont gardés
-                break
-            if response.status_code != 200:
-                continue
+            entries, refused = _by_surname(client, surname, since, stop)
             initials = _initials_only(author) or len(author.split()) < 2  # connu par l'initiale seulement : catégories du feed exigées en plus
-            for entry in ET.fromstring(response.text).findall(f"{ATOM}entry"):
+            for entry in entries:
                 published = (entry.findtext(f"{ATOM}published") or "")[:10]
                 if published < since:
                     continue
@@ -382,4 +402,6 @@ def followed_author_papers(categories, per_author=30, days=60, stop=None):
                     "categories": categories_here, "primary_category": categories_here[0] if categories_here else "",
                     "announced": published, "link": f"https://arxiv.org/abs/{match.group(1)}",
                 }
+            if refused:  # refus d'arXiv : on s'arrête là, les articles déjà lus sont gardés
+                break
     return list(papers.values())
