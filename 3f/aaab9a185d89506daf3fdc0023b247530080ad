@@ -1,0 +1,21 @@
+app/ai.py
+  s_29857c73850001::t_c19d1f2d9cc1aa 2354-2355
+tests/test_ai.py
+  s_29857c73850001::t_158e37cc633633 223-226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3faaab9a185d89506daf3fdc0023b247530080ad",
+  "prompts": {},
+  "sessions": {
+    "s_29857c73850001": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c4f499f-da11-41a7-978c-c0428549dff8",
+        "model": "unknown"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
