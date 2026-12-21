@@ -238,7 +238,8 @@ class HandWrittenProofs(unittest.TestCase):
         statements = statement(1, "lemma", "Lemma 1.1"), statement(2, "theorem", "Theorem 1.2")
         cited = f"Lemma {ref(1, '1.1')}"
         for heading, body in (("Proof:", f"By {cited} we are done."), ("Proof", f"(using {cited}). Easy."),
-                              ("Proof of the claim:", f"by {cited}."), ("Proof of the claim", f"(using {cited}).")):
+                              ("Proof of the claim:", f"by {cited}."), ("Proof of the claim", f"(using {cited})."),
+                              ("Proof of the claim,", f"by {cited}."), ("Proof", f"We use {cited}.")):
             proofs = self.stable(*statements, hand("p1", heading, body))
             self.assertEqual((proofs["Lemma 1.1"], len(proofs["Theorem 1.2"])), ([], 1), heading + " " + body)
 
@@ -246,10 +247,18 @@ class HandWrittenProofs(unittest.TestCase):
         statements = statement(1, "lemma", "Lemma 1.1"), statement(2, "theorem", "Theorem 1.2")
         named = f"Lemma\xa0{ref(1, '1.1')}"
         for heading in (f"Proof of {named}.", f"PROOF OF {named}.", f"Proof (of {named}).", f"Proof ({named}).",
-                        f"Proof of (i) of {named}.", f"Preuve du lemme {ref(1, '1.1')}.",
+                        f"Proof of (i) of {named}.", f"Proof of the main lemma ({named}).", f"Proof of ({ref(1, '1')}).",
+                        f"Proof sketch of {named}.", f"Proof (sketch) of {named}.", f"Proof – {named}.", f"Preuve du lemme {ref(1, '1.1')}.",
                         f"Démonstration de la proposition {ref(1, '1.1')}."):
             proofs = self.stable(*statements, hand("p1", heading))
             self.assertEqual((len(proofs["Lemma 1.1"]), proofs["Theorem 1.2"]), (1, []), heading)
+
+    def test_next_stored_block_is_not_absorbed(self):
+        # sans carré de fin, une preuve s'étend jusqu'à la frontière suivante : un bloc déjà posé en est une
+        block = lambda i: (f'<div class="ltx_proof arx-detected-proof" id="arx-proof-{i}">'
+                           + hand(f"p{i}", "Proof.", "Easy.") + "</div>")
+        page = analyse(statement(1, "lemma", "Lemma 1.1"), block(7), block(8))[3]
+        self.assertEqual([page.find(id=f"p{i}").parent.get("id") for i in (7, 8)], ["arx-proof-7", "arx-proof-8"])
 
     def test_stored_wrong_attachment_is_repaired(self):
         wrong = hand("p1", "Proof:", f"By Lemma {ref(1, '1.1')} we are done.")

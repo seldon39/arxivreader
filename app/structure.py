@@ -39,12 +39,13 @@ JUSTIFICATION = re.compile(
     r"|conséquence|découle|d'après|grâce|obtient|déduit|même façon|même manière)\b", re.I)
 ANNOUNCES_PROOF_BELOW = re.compile(r"\b(we|nous)\s+(now\s+|will\s+|allons\s+)?(prove|show|establish|montrer|démontrer|montrons|démontrons)", re.I)
 NEEDS_PROOF = {"theorem", "proposition", "lemma", "corollary", "claim"}
-# Titre d'une preuve écrite à la main qui nomme l'énoncé démontré, avant son renvoi : « Proof of Theorem », « Proof (of … »,
-# « Proof (Lemma » ; pas « Proof: By Lemma » ni « Proof (using Lemma », qui citent un énoncé employé
-PROVED = re.compile(
-    r"^\s*(?:proof|preuve|démonstration|demonstration)\s*[(\[]?\s*"
-    r"(?:(?:of|for|de|du|des)\b|d['’]|(?=(?:(?:theorem|lemma|proposition|corollary|claim|théorème|lemme|corollaire)s?)?\s*$))"
-    r"(?P<rest>[^:]*)$", re.I)
+# Titre d'une preuve écrite à la main qui nomme l'énoncé démontré, entre le mot « Proof » et son renvoi : « of Theorem »,
+# « sketch of », ou l'étiquette seule (« Proof (Lemma 1.1) ») ; USED : renvoi à un énoncé employé (« using Lemma »)
+_KIND_WORD = r"(?:(?:theorem|thm|lemma|proposition|prop|corollary|cor|claim|théorème|lemme|corollaire)s?\s*)?"
+PROVED = re.compile(r"\s*(?:[-–—]\s*)?(?:sketch\s*|outline\s*)?" + _KIND_WORD
+                    + r"$|\s*(?:\w+\s+){0,2}(?:(?:of|for|that|de|du|des)\b|d['’])", re.I)
+USED = re.compile(r"\b(?:using|by|via|from|see|with|assuming|par|avec|voir|selon|après)\s+(?:the\s+|le\s+|la\s+)?"
+                  + _KIND_WORD + "$", re.I)
 # « In the proof of Theorem 1.2, … » : l'énoncé est celui qu'on démontre, pas un énoncé utilisé
 PROVING = re.compile(r"(proof\s+of|prove|proving|show|preuve\s+d[eu]|démontrer|montrer)\s*(the\s+|le\s+|la\s+|du\s+)?(\w+\s*)?$", re.I)
 # Renvoi implicite à l'énoncé qui précède : « the above lemma », « the previous theorem », « le lemme précédent »
@@ -581,7 +582,7 @@ def extract_structure(fragment, overrides=None):
         region = [para]
         if not QED_END.search(text):
             for sibling in element_siblings_after(para):
-                if is_boundary(sibling):
+                if is_boundary(sibling) or id(sibling) in wrapped:  # bloc suivant déjà posé : gardé (notes)
                     break
                 region.append(sibling)
                 if QED_END.search(squash(plain(sibling))):
@@ -977,9 +978,18 @@ def _is_equation(element):
     )
 
 
+def _names_proved(before):
+    """Le renvoi qui suit ce début de preuve nomme-t-il l'énoncé démontré ? « Proof of the main theorem (Theorem » : oui ;
+    « Proof: By Lemma », « Proof of the claim (using Lemma » : non, il cite un énoncé employé."""
+    heading = re.match(r"\s*(?:proof|preuve|démonstration|demonstration)\b([^:]*)$", before, re.I)
+    if heading is None:
+        return False
+    rest = re.sub(r"\([^()]*\)|\[[^\[\]]*\]", " ", heading[1])  # « of (i) of », « (sketch) of »
+    return all(PROVED.match(part) and not USED.search(part) for part in re.split(r"[(\[]", rest))
+
+
 def _first_sentence(para):
-    """Copie du début d'un paragraphe (jusqu'au premier point), réduite aux renvois qui nomment l'énoncé démontré
-    (PROVED)."""
+    """Copie du début d'un paragraphe (jusqu'au premier point), réduite aux renvois qui nomment l'énoncé démontré."""
     clone = Tag(name="div")
     before = ""  # texte qui précède, formules exclues (« f : X → Y » n'est pas un deux-points du titre)
     for child in list(para.descendants):
@@ -989,8 +999,7 @@ def _first_sentence(para):
             if child.find_parent("math") is None:
                 before += str(child)
         elif child.name == "a" and has_class(child, "ltx_ref"):
-            heading = PROVED.match(before)
-            if heading and heading["rest"].count("(") <= heading["rest"].count(")"):  # pas dans « (using … »
+            if _names_proved(before):
                 clone.append(Tag(name="a", attrs={"class": "ltx_ref", "href": child.get("href", "")}))
     return clone
 
