@@ -42,6 +42,7 @@ class Job:
                           "exchange": done[c["id"]]["id"] if c["id"] in done else None, "seconds": None, "started": None}
                          for c in chapters]
         self.answers = {cid: e["answer"] for cid, e in done.items()}
+        self.cuts = set()  # chapitres à la réponse coupée : la synthèse en est prévenue (les repris ne le sont jamais)
         self.phase = "chapters"  # puis synthesis, et done, stopped ou error
         self.synthesis = {"exchange": None, "answer": ""}
         self.error = self.code = None
@@ -124,12 +125,14 @@ class Job:
                       cut=bool(flags.get("cut")), lowered=flags.get("lowered"))
             self.open.discard(exchange["id"])
             self.answers[entry["id"]] = text
+            if flags.get("cut"):
+                self.cuts.add(entry["id"])
             entry["state"], entry["seconds"] = "done", round(time.time() - entry["started"])
 
     async def synthesise(self):
         docs = [(c["id"], self.answers[c["id"]]) for c in self.chapters if self.answers.get(c["id"])]
         system, prompt = await asyncio.to_thread(ai.book_prompt, self.paper, self.structure, self.task, docs,
-                                                 self.language, ai.paper_limit(self.model), self.profile)
+                                                 self.language, ai.paper_limit(self.model), self.profile, self.cuts)
         exchange = ai.create(self.paper["id"], self.task, ai.BOOK, None, None, None, self.model)
         self.synthesis["exchange"] = exchange["id"]
         self.open.add(exchange["id"])

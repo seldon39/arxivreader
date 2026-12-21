@@ -744,9 +744,10 @@ def _cut_middle(text, size, keep_last=False):
     return text[:head] + "\n\n[… part of this text is cut: too long …]\n\n" + text[tail:]
 
 
-def book_prompt(paper, structure, task, docs, language="fr", limit=PAPER_LIMIT, profile=None):
+def book_prompt(paper, structure, task, docs, language="fr", limit=PAPER_LIMIT, profile=None, cut=()):
     """Synthèse de la relecture d'un livre, ou son résumé d'ensemble, d'après `docs` : [(chapitre, texte)] dans
-    l'ordre du livre (relectures avec leur fiche, ou résumés des chapitres)."""
+    l'ordre du livre (relectures avec leur fiche, ou résumés des chapitres). `cut` : chapitres dont le texte a été
+    coupé (longueur maximale, filtre)."""
     if task not in BOOK_PROMPTS:
         raise AIError("Unknown task")
     by_section = not structure.get("chapters")
@@ -766,7 +767,15 @@ def book_prompt(paper, structure, task, docs, language="fr", limit=PAPER_LIMIT, 
     share = max(1000, (limit - sum(map(len, blocks)) - 6000) // max(1, len(docs)))
     for chapter, text in docs:
         body = BOOK_TAGS.sub(lambda m: m.group(0).replace("<", "&lt;"), _cut_middle(text or "", share, task == "review"))
-        blocks.append(f'<{tag} {word}="{html.escape(titles.get(chapter, chapter), quote=True)}">\n{body}\n</{tag}>')
+        name = html.escape(titles.get(chapter, chapter), quote=True)
+        block = f'<{tag} {word}="{name}">\n{body}\n</{tag}>'
+        if chapter in cut:  # hors du bloc, comme _review_block
+            missing = ("so points may be missing: do not treat their absence as the absence of problems, nor state that "
+                       f"its results are proved as written; say that the review of this {word} is incomplete"
+                       if task == "review" else f"so its end is missing: do not take it to cover the whole {word}")
+            block += (f'\nNote from the application: the text of the <{tag}> just above ({word} "{name}") was cut off '
+                      f"(length limit or filter), {missing}.")
+        blocks.append(block)
     blocks.append((SECTIONS_PROMPTS if by_section else BOOK_PROMPTS)[task])
     system = SYSTEM.format(language="French" if language == "fr" else "English")
     profile = reader_profile() if profile is None else profile

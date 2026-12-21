@@ -1067,6 +1067,35 @@ class Chapters(unittest.TestCase):
         self.assertTrue(all(len(e["steps"]) == 3 and e["card"] for e in chapters))
         self.assertIn("never write such markers yourself", ai.BOOK_PROMPTS["review"])
 
+    def test_book_synthesis_told_of_a_cut_chapter(self):
+        import asyncio
+        from app import bookjob
+        self.addCleanup(bookjob.jobs.clear)
+        synthesis = {}
+
+        def fake(task):
+            async def stream(system, prompt, model, image=None, pages=(), flags=None):
+                if f"<chapter_{task} " in prompt:
+                    synthesis[task] = prompt
+                elif 'part="Chapter 3 Uses"' in prompt:
+                    flags["cut"] = True
+                yield "text"
+            return stream
+
+        for task in ("review", "summary"):
+            ai.stream_answer = fake(task)
+
+            async def run():
+                job = bookjob.start(self.paper, self.structure, task, "opus", language="en", fresh=True)
+                await job.handle
+                return job
+            self.assertEqual(asyncio.run(run()).phase, "done")
+            prompt = synthesis[task]
+            self.assertEqual(prompt.count("was cut off"), 1)
+            before, after = prompt.split("Note from the application: the text of")
+            self.assertTrue(before.rstrip().endswith(f"</chapter_{task}>"))  # hors du bloc, après lui
+            self.assertIn('Uses', before.rsplit(f"<chapter_{task} ", 1)[1])  # celui du chapitre coupé
+
     def test_book_prompt_guards(self):
         """Titres de chapitres sans balise dans les renvois ; fiche du chapitre gardée quand une relecture est coupée."""
         structure = json.loads(json.dumps(self.structure))

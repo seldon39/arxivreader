@@ -802,7 +802,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   (`_book_links`), documents of the chapters in `<chapter_review>` / `<chapter_summary>` (tags neutralised, beginning
   and end kept if too long, `_cut_middle`; review: the last part, from the last "###" heading, kept
   whole if it fits in 7/10 of the share: that is the record card, located by its position because the model translates its title),
-  never the text of the book. State (`state`) kept for one hour after the end (error shown to the page), purged at each
+  never the text of the book. A chapter whose answer was cut is named to the synthesis by a note after its block
+  (`Job.cuts`, `book_prompt(cut=…)`). State (`state`) kept for one hour after the end (error shown to the page), purged at each
   launch or poll (`_purge`); finished job: book and answers released. Page side: first entry of the `chapterBar` menu (`bookPlace`), presentation
   `bookIntro`, progress `bookProgress` updated in place (`bookLive`; elapsed time
   `job.elapsed`, no estimate of the remaining time, often wrong; total duration in the final message), tracking `pollJobs` every 2 s as long
