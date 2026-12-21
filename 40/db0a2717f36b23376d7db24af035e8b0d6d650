@@ -1,0 +1,29 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_b6f3ffe3d6b4a7 997-1001
+app/ai.py
+  s_a838f9eccd6db6::t_b4b675810ed100 1992
+static/js/ai.js
+  s_a838f9eccd6db6::t_2fbaba9a50f228 523-529,1837-1839,1841-1845,1847-1848
+static/js/markdown.js
+  s_a838f9eccd6db6::t_88dcc97fb37afa 70
+static/js/related.js
+  s_a838f9eccd6db6::t_4cd9e20381e09d 99,541-542,544
+tests/test_page_audit.py
+  s_a838f9eccd6db6::t_541632f0b8173f 46-47,262-265,394,397,414-418,421,426-440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "40db0a2717f36b23376d7db24af035e8b0d6d650",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
