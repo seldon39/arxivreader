@@ -77,13 +77,20 @@ function layoutFigure(card) {
       const around = shapes.filter((s) => s.left <= boxLeft + 1 && boxLeft < s.right && s.top <= boxTop + 1 && boxTop < s.bottom);
       shape = around.sort((p, q) => (p.right - p.left) * (p.bottom - p.top) - (q.right - q.left) * (q.bottom - q.top))[0];
       // aucune forme autour (légende posée à côté d'un tracé) : la largeur de TeX, ou jusqu'au bord du dessin
-      const margin = shape ? Math.max(4, boxLeft - shape.left) : 0;
+      // marge : celle de gauche, sauf si elle dépasse de loin celle de droite (légende posée à droite dans un grand cadre)
+      const margin = shape ? Math.max(4, Math.min(boxLeft - shape.left,
+        Math.max(shape.right - boxLeft - boxWidth, boxWidth / 10))) : 0;
       const room = shape ? Math.max(40, shape.right - margin - boxLeft) : Math.max(boxWidth, svg.getBoundingClientRect().width - boxLeft);
       shape ||= { left: 0, right: Infinity, top: 0, bottom: Infinity };
       for (const paragraph of label.querySelectorAll(".ltx_minipage, .ltx_parbox")) paragraph.style.maxWidth = `${room}px`;
       // forme propre au nœud (pas un grand cadre autour de plusieurs nœuds) : texte centré dedans, comme TikZ ;
-      // police réduite seulement s'il n'y tient pas (LaTeXML compte mal la hauteur des paragraphes)
-      own = shape.right - shape.left < boxWidth * 1.5 + 2 * margin
+      // police réduite seulement s'il n'y tient pas (LaTeXML compte mal la hauteur des paragraphes). Le nœud a à peu
+      // près la largeur du texte (sa marge ne compte qu'à hauteur d'un quart de celle-ci) et sa hauteur, ou bien TeX
+      // l'y a déjà posé à mi-hauteur (« minimum height »)
+      const pad = Math.min(margin, boxWidth / 4);
+      own = shape.right - shape.left < boxWidth * 1.5 + 2 * pad
+        && (shape.bottom - shape.top < 2 * Math.max(boxHeight, label.offsetHeight) + 2 * pad
+          || Math.abs((boxTop - shape.top) - (shape.bottom - boxTop - boxHeight)) < boxHeight / 2)
         // une autre étiquette-paragraphe dans la même forme : pas centrées (elles se superposeraient)
         && ![...labels].some((other) => other !== label && other.paragraph && shape.left <= boxes.get(other).boxLeft + 1
           && boxes.get(other).boxLeft < shape.right && shape.top <= boxes.get(other).boxTop + 1 && boxes.get(other).boxTop < shape.bottom);

@@ -260,6 +260,50 @@ console.log(JSON.stringify(copy));
 
 
 @unittest.skipUnless(shutil.which("node"), "Node absent")
+class ParagraphLabels(unittest.TestCase):
+    """Paragraphe d'un dessin (\\parbox, nœud « text width ») : centré seulement dans la forme de son nœud."""
+
+    def layout(self, shape, box, height=None, scale=1):
+        """(gauche, haut, largeur permise) de l'étiquette posée dans la boîte (x, y, l, h) d'une forme (l, h)."""
+        x, y, w, h = box
+        return node("""
+const PADDING = 14;
+class DOMPoint { constructor(x, y) { this.x = x; this.y = y; } }
+const viewBoxScale = () => %s;
+const shapesOf = () => [{ left: 0, top: 0, right: %s, bottom: %s }];
+%s
+const inner = { style: {} };
+const label = { geometry: { x: %s, y: %s, w: %s, h: %s }, matrix: { a: 1, b: 0, transformPoint: (p) => p }, basePx: 16,
+  paragraph: true, style: {}, offsetWidth: %s, offsetHeight: %s, querySelectorAll: () => [inner], querySelector: () => null,
+  classList: { toggle() {} } };
+const svg = { viewBox: { baseVal: { x: 0, y: 0, width: 800, height: 400 } }, classList: { contains: () => false },
+  getBoundingClientRect: () => ({ width: 800, height: 400 }) };
+layoutFigure({ querySelector: () => svg, querySelectorAll: () => [label], style: { setProperty() {} } });
+console.log(JSON.stringify([label.style.left || null, label.style.top || null, inner.style.maxWidth || null]));
+""" % (scale, shape[0], shape[1], jsfunction.source_of("figures.js", "layoutFigure"), x, y, w, h, w, height or h))
+
+    def test_legend_in_the_right_half_of_a_large_frame_stays_there(self):
+        # avant : large de 40 px, au milieu du cadre
+        self.assertEqual(self.layout((780, 260), (468, 20, 200, 40)), ["468px", "20px", "200px"])
+        # débordant du cadre à droite : toujours lisible
+        self.assertEqual(self.layout((780, 260), (600, 20, 200, 40)), ["600px", "20px", "160px"])
+
+    def test_caption_at_the_top_of_a_square_frame_stays_at_the_top(self):
+        self.assertEqual(self.layout((400, 400), (90, 10, 220, 40))[:2], ["90px", "10px"])
+
+    def test_alone_in_its_node_is_centred(self):
+        # 2611.12107 fig. 9 : texte plus haut que LaTeXML ne le compte, centré dans son nœud
+        self.assertEqual(self.layout((200, 60), (8, 8, 184, 40), height=56), ["8px", "2px", "184px"])
+        # nœud haut (« minimum height »), texte posé par TeX à mi-hauteur
+        self.assertEqual(self.layout((120, 200), (10, 90, 100, 20), height=40)[1], "80px")
+        # texte compté plus large que le nœud : même marge à droite qu'à gauche
+        self.assertEqual(self.layout((200, 80), (6, 8, 220, 40))[2], "188px")
+
+    def test_hidden_drawing_is_left_alone(self):
+        self.assertEqual(self.layout((200, 60), (8, 8, 184, 40), scale=0), [None, None, None])
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
 class GraphDeselect(unittest.TestCase):
     """Graphe des dépendances : un clic à côté des énoncés revient au graphe sans énoncé choisi."""
 
