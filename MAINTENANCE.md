@@ -799,7 +799,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   of state reloads the exchanges, `reloadExchanges`, which keeps the object of the request in progress and points the inputs
   (`pending`, `docPending`: reply to, redone question) to the new objects (it returns `false` when the list could not be
   read: `pollJobs` then keeps the previous state of the jobs and tries again at the next tick, so the end of a task is
-  announced once, after a successful reload), then rebuilds the panel; "chapter in progress"
+  announced once, after a successful reload), then rebuilds the panel. The first read (`load`) goes through it too, since a
+  question can be sent while the formulas are still being typeset; "chapter in progress"
   notice only on an exchange of the job (`chapters[].exchange`, `synthesis.exchange`); `reusable` as on the server side; links to the chapters below the synthesis
   (`bookChips`). "Whole book" (a single send, truncated beyond `paper_limit`) has disappeared from books.
 

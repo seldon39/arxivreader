@@ -184,7 +184,7 @@ export class Assistant {
   }
 
   async load() {
-    try { this.exchanges = await api.aiExchanges(this.paper.id); } catch { this.exchanges = []; }
+    await this.reloadExchanges();  // une demande partie entre-temps (formules encore en cours) garde son objet
     if (this.chapters.length >= 2) {
       try { this.jobs = await api.aiBook(this.paper.id); } catch { this.jobs = {}; }
       if (BOOK_TASKS.some((task) => jobRunning(this.jobs[task]))) this.pollJobs();
@@ -482,7 +482,14 @@ export class Assistant {
       const body = check ? { task, check: check.id, ...image, pages }
         : { task, target, quote, question, parent_id: parent?.id ?? null, ...image, pages, ...(second ? { second } : {}), ...(chapter ? { chapter } : {}) };
       await streamAI(this.paper.id, body, (event) => {
-        if (event.exchange) Object.assign(local, event.exchange, { answer: local.answer, steps: local.steps });
+        if (event.exchange) {
+          Object.assign(local, event.exchange, { answer: local.answer, steps: local.steps });
+          // liste relue avant que la demande ait son numéro : elle tient déjà une copie de l'échange, retirée
+          if (this.exchanges.some((e) => e !== local && e.id === local.id)) {
+            this.exchanges = this.exchanges.filter((e) => e === local || e.id !== local.id);
+            this.onChange();
+          }
+        }
         if (event.delta) { local.answer += event.delta; redraw(); }
         if (event.phase) local.phase = event.phase;  // ligne d'attente : mise à jour chaque seconde
         if (event.step) { local.steps.push(event.step); this.onChange(); }

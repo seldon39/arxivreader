@@ -257,5 +257,51 @@ process.exit(0);
         self.assertEqual(node_stdin(self.SCRIPT % module_source("feed.js")), ["a", "b"])
 
 
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class LoadDuringRequest(unittest.TestCase):
+    """load() de ai.js rendu après le départ d'une demande : elle garde son objet, sa réponse s'affiche."""
+
+    SCRIPT = """
+const currentModel = () => "m", modelOf = (p) => p, requestAnimationFrame = () => 1;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+let serve, send;
+const api = { aiExchanges: () => new Promise((resolve) => { serve = () => resolve(
+  [{ id: 5, status: "done", answer: "avant" }, { id: 7, status: "running", answer: "" }]); }) };
+const streamAI = (id, body, onEvent) => new Promise((resolve) => { send = (event) => { if (event) onEvent(event); else resolve(); }; });
+class Assistant {
+%s
+  canAsk() { return true; }
+  viewOf() { return "questions"; }
+  byChapter() { return false; }
+  place() { return "questions"; }
+  inPdf() { return false; }
+  readsImages() { return false; }
+  onChange() {}
+}
+const out = [];
+for (const listFirst of [false, true]) {  // la liste arrive après, puis avant le numéro de la demande
+  const a = new Assistant();
+  Object.assign(a, { paper: { id: "p" }, exchanges: [], running: null, pending: {}, docPending: {}, positions: {}, chapters: [] });
+  const asked = a.ask({ task: "ask", question: "?" });
+  const loaded = a.load();
+  await tick();
+  if (listFirst) { serve(); await loaded; }
+  send({ exchange: { id: 7, status: "running" } });
+  if (!listFirst) { serve(); await loaded; }
+  send({ delta: "hello" });
+  send({ done: true, exchange: { id: 7, status: "done", answer: "hello" } });
+  send(null);
+  await asked;
+  out.push(a.exchanges.map((e) => [e.id, e.status, e.answer]));
+}
+console.log(JSON.stringify(out));
+"""
+
+    def test_answer_is_shown(self):
+        methods = "\n".join(jsfunction.method_source("ai.js", name) for name in ("load", "reloadExchanges", "ask"))
+        expected = [[5, "done", "avant"], [7, "done", "hello"]]
+        self.assertEqual(node_stdin(self.SCRIPT % methods), [expected, expected])
+
+
 if __name__ == "__main__":
     unittest.main()
