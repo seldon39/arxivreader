@@ -490,7 +490,9 @@ FORBIDDEN_WORDS = {"par", "begin", "end", "section", "subsection", "subsubsectio
 TEXT_CHARS = {"’": "'", "‘": "'", "‚": ",", "“": "\"", "”": "\"", "„": "\"", "«": "\"", "»": "\"", "–": "--",
               "—": "---", "…": "...", "\u00a0": " ", "\u202f": " ", "\u2009": " ", "•": "-", "−": "-"}
 ESCAPES = {"\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "$": "\\$", "&": "\\&", "#": "\\#",
-           "^": "\\textasciicircum{}", "_": "\\_", "%": "\\%", "~": "\\textasciitilde{}"}
+           "^": "\\textasciicircum{}", "_": "\\_", "%": "\\%", "~": "\\textasciitilde{}",
+           # codage OT1 (par défaut) : | < > tapés tels quels donnent — ¡ ¿ (« sup|f| » imprimé « sup—f— »)
+           "|": "\\textbar{}", "<": "\\textless{}", ">": "\\textgreater{}"}
 LATIN = set("àâäáãåçéèêëíìîïñóòôöõúùûüýÿÀÂÄÁÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕÚÙÛÜÝæÆøØœŒß")
 
 

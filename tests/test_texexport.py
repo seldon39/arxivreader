@@ -556,6 +556,8 @@ class TodoText(unittest.TestCase):
         self.assertEqual(texexport.short_tex("**Bold** and *it* `code` [link](http://x) 50% #1 a_b ~ ^ & {x} \\cmd", known),
                          "Bold and it code link 50\\% \\#1 a\\_b \\textasciitilde{} \\textasciicircum{} \\& \\{x\\} \\textbackslash{}cmd")
         self.assertEqual(texexport.short_tex("# Title\n\nPara one.\n\nPara two.", known), "Title Para one. Para two.")
+        self.assertEqual(texexport.short_tex("is it sup|f| < 1 or > 2?", known),
+                         "is it sup\\textbar{}f\\textbar{} \\textless{} 1 or \\textgreater{} 2?")  # OT1 : — ¡ ¿ sinon
         self.assertEqual(texexport.short_tex("Kept $x \\in \\R^n$ and $\\ker f$", known), "Kept $x \\in \\R^n$ and $\\ker f$")
         self.assertEqual(texexport.short_tex("$x ∈ ℝ², ‖f‖ ≤ ε$ and λ", known | {"mathbb"}),
                          "$x \\in \\mathbb{R}^{2}, \\| f\\| \\le \\varepsilon$ and \\ensuremath{\\lambda}")
