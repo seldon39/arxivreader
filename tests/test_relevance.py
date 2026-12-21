@@ -63,6 +63,27 @@ class LibraryRelevance(unittest.TestCase):
         self.assertGreater(scores["2601.00001"], scores["2601.00002"])
 
 
+class SenseVectors(unittest.TestCase):
+    """Proximité de sens : un produit scalaire compilé (math.sumprod) par article et par référence, pas une boucle en
+    Python (plusieurs secondes par affichage avec quelques centaines de références)."""
+
+    def test_closest_vector_ranks_first(self):
+        import math
+        from unittest import mock
+        from app import relevance
+        items = [{"key": f"2601.{n:05d}", "arxiv_id": f"2601.{n:05d}", "title": f"T{n}", "abstract": "", "authors": []}
+                 for n in range(10)]
+        vectors = {f"ArXiv:2601.{n:05d}": [1.0, 0.01 * n if n < 9 else 2.0, 0.0] for n in range(10)}  # le dernier : proche
+        vectors["ref"] = [0.0, 1.0, 0.0]
+        document = {"label": "R", "text": "x" * 60, "s2": "ref", "weight": 1.0}
+        with mock.patch.object(relevance, "profile_documents", return_value=([document], [], [], [])), \
+             mock.patch.object(relevance, "cached_embeddings", return_value=vectors), \
+             mock.patch.object(relevance.math, "sumprod", wraps=math.sumprod) as sumprod:
+            scored = relevance.score_items(items)
+        self.assertEqual(max(scored, key=lambda i: i["relevance"])["key"], "2601.00009")
+        self.assertEqual(sumprod.call_count, 10)
+
+
 class FollowedAuthors(unittest.TestCase):
     """Auteurs suivis : un homonyme d'un autre domaine (« Lei Wang » en physique) n'apparaît pas."""
 

@@ -286,7 +286,7 @@ def score_items(items, skip_self=False):
     def closeness(offset, doc):
         local = [_scale(cosine_sparse(v, ref_vectors[offset]), 0.04, 0.25) for v in item_vectors]
         other = embeddings.get(doc["s2"])
-        sims = [sum(x * y for x, y in zip(e, other)) if e and other else None for e in known]
+        sims = [math.sumprod(e, other) if e and other else None for e in known]  # compilé : ~6 fois plus rapide
         present = [s for s in sims if s is not None]
         if len(present) < 8:
             return local
