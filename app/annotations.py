@@ -404,6 +404,21 @@ def import_one(paper_id, item):
         return "added"
 
 
+def paper_of(uid):
+    """Article (ou version archivée) qui porte la note d'identifiant `uid` ici, ou None."""
+    if not isinstance(uid, str):
+        return None
+    with db.connect() as connection:
+        row = connection.execute("SELECT paper_id FROM annotations WHERE uid = ?", (uid,)).fetchone()
+    return row["paper_id"] if row else None
+
+
+def _article(connection, paper_id):
+    """Article principal d'un identifiant (une version archivée est le même article)."""
+    row = connection.execute("SELECT archived_of FROM papers WHERE id = ?", (paper_id,)).fetchone()
+    return (row and row["archived_of"]) or paper_id
+
+
 def import_deletion(paper_id, uid, deleted_at):
     """Suppression venue d'un autre ordinateur : la note d'ici est supprimée si elle n'a pas été modifiée depuis
     (la plus récente l'emporte) ; la trace est gardée pour les imports suivants. Renvoie "deleted" ou "unchanged"."""
@@ -411,7 +426,8 @@ def import_deletion(paper_id, uid, deleted_at):
         return "unchanged"
     with db.connect() as connection:
         row = connection.execute("SELECT id, paper_id, updated_at, target FROM annotations WHERE uid = ?", (uid,)).fetchone()
-        if row and (row["paper_id"] != paper_id or (row["updated_at"] or "") > deleted_at):
+        # la note peut être ici sur une version archivée (mise à jour faite après sa suppression ailleurs)
+        if row and (_article(connection, row["paper_id"]) != _article(connection, paper_id) or (row["updated_at"] or "") > deleted_at):
             return "unchanged"  # modifiée après sa suppression ailleurs (ou d'un autre article) : elle reste
         if row:
             target = json.loads(row["target"]) if row["target"] else None

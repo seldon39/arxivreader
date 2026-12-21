@@ -1175,7 +1175,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   `status = 'running'` (`ai.stop_running` closes whatever is still `running` as `stopped` at startup, in `main.lifespan`; `GET /api/ai/running` tells the Mac shell
   what is in progress, to ask before quitting). Block tags added to a prompt go through `ai._neutral`.
 - **Notes between computers**: a deleted annotation leaves a row in `annotation_deletions` (uid, paper, date), carried by
-  the export so that an import does not bring it back (the latest change wins; forgotten after about a year); `db._one_row_per_statement` merges
+  the export so that an import does not bring it back (the latest change wins; forgotten after about a year; it also
+  reaches the note where it is here on an archived version of the same paper); `db._one_row_per_statement` merges
   duplicates once and creates the unique partial indexes `annotations_single` and `annotations_general`: a new kind of
   annotation that must exist once per statement has to be excluded from, or added to, those indexes. A proof location set
   or cleared by an import is only seen once the structure is analysed again: `latexml.reanalyze_shown` (shared with the

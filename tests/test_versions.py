@@ -804,6 +804,44 @@ class NotesExport(Base):
             library.import_paper(ID)
         self.assertEqual(self.manual(), "admitted")
 
+    def test_deletion_reaches_a_note_archived_by_an_update_here(self):
+        def highlight(paper_id, uid=None):
+            row = annotations.create(paper_id, "highlight", {"start": {"id": "S1.Thm1", "offset": 0}, "end": {"id": "S1.Thm1", "offset": 4}},
+                                     "green", "Text", uid=uid)
+            with db.connect() as connection:  # écrite bien avant sa suppression
+                connection.execute("UPDATE annotations SET updated_at = '2000-01-01 00:00:00' WHERE id = ?", (row["id"],))
+            return row
+        # autre ordinateur : surlignage de la v1 supprimé, puis article mis à jour et notes exportées
+        self.installed(1)
+        note = highlight(ID)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        uid = note["uid"]
+        with db.connect() as connection:
+            proof_uid = connection.execute("SELECT uid FROM annotations WHERE kind = 'proof'").fetchone()[0]
+        annotations.delete(note["id"])
+        annotations.clear_proof(ID, "S1.Thm1")
+        self.installed(2)
+        exported = self.file(export.paper_markdown(ID, "fr"))
+        # ici : mêmes notes encore là, parties avec la version 1 à la mise à jour
+        library.remove_paper(ID)
+        self.installed(1)
+        highlight(ID, uid)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        with db.connect() as connection:
+            connection.execute("UPDATE annotations SET uid = ?, updated_at = '2000-01-01 00:00:00' WHERE kind = 'proof'", (proof_uid,))
+        self.installed(2)
+        archive = f"{ID}v1"
+        library.reanalyze(archive, library.load_structure(archive))
+        self.assertEqual((len(annotations.list_for(archive)), self.manual(archive)), (2, "admitted"))
+        report = notesync.import_files([exported])
+        self.assertEqual((report["deleted"], annotations.list_for(archive), self.manual(archive)), (2, [], None))
+        self.assertIn(archive, report["changed"])
+        # la note d'un autre article reste
+        db.save_paper({"id": "other", "arxiv_id": "", "version": None, "title": "O", "authors": [], "abstract": "", "categories": []})
+        other = highlight("other")
+        self.assertEqual(annotations.import_deletion(ID, other["uid"], "2999-01-01 00:00:00"), "unchanged")
+        self.assertEqual(len(annotations.list_for("other")), 1)
+
     def test_report_counts_only_papers_really_added(self):
         report = {"papers": 0, "added": 0, "updated": 0, "unchanged": 0, "missing": []}
         self.installed(2)
