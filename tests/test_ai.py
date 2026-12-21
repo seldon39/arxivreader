@@ -836,7 +836,7 @@ class Sections(unittest.TestCase):
             with unittest.mock.patch.object(main.latexml, "SOURCES", sources), unittest.mock.patch.object(main.latexml, "state", return_value="ready"), \
                     unittest.mock.patch.object(main.latexml, "structure", return_value=dict(served)):
                 self.assertEqual(len(client.get("/api/papers/a1").json()["structure"]["sections"]), count)
-            with unittest.mock.patch.object(main, "_html_ready", return_value=True), unittest.mock.patch.object(main.latexml, "reanalyze", return_value=dict(served)):
+            with unittest.mock.patch.object(main.latexml, "ready", return_value=True), unittest.mock.patch.object(main.latexml, "reanalyze", return_value=dict(served)):
                 self.assertEqual(len(main._reanalyze("a1", None)["sections"]), count)  # indiquer une preuve : même vérification
 
     def test_short_or_book_has_no_sections(self):

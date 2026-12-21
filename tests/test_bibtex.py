@@ -91,6 +91,16 @@ class Entries(unittest.TestCase):
             self.assertNotIn("journal =", odd)
             self.assertNotIn("pages =", odd)
 
+    def test_volume_word_is_not_part_of_the_journal(self):
+        for ref, journal in (("J. Geom. Anal., vol. 30 (2020), 123-145", "J. Geom. Anal."),
+                             ("Proc. Amer. Math. Soc., Vol. 150 (2022), 1-10", "Proc. Amer. Math. Soc."),
+                             ("Annales de l'Institut Fourier, Tome 70 (2020) no. 2, pp. 1-20", "Annales de l'Institut Fourier"),
+                             ("Commun. Math. Phys. Volume 301 (2011), 1-30", "Commun. Math. Phys."),
+                             ("C. R. Acad. Sci. Paris, t. 330 (2000), 1-6", "C. R. Acad. Sci. Paris"),
+                             ("Math. Z., Bd. 200 (1989), 1-20", "Math. Z."), ("Phys. Rev. T 12 (2001), 1-6", "Phys. Rev. T")):
+            self.assertIn(f"journal = {{{journal}}}", bibtex.entry(paper(journal_ref=ref)), ref)
+        self.assertTrue(bibtex.entry(paper(journal_ref="Vol. 30 (2020), 123-145")).startswith("@misc{"))  # plus de revue
+
     def test_legacy_id_is_normalised(self):
         text = bibtex.entry(paper(arxiv_id="math.DG/0211159v2"))
         self.assertIn("eprint = {math/0211159}", text)

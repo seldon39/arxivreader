@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS zotero_items (paper_id TEXT PRIMARY KEY, item_key TEX
 CREATE TABLE IF NOT EXISTS zotero_folders (folder_id INTEGER PRIMARY KEY, collection_key TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS zotero_places (paper_id TEXT NOT NULL, place TEXT NOT NULL, PRIMARY KEY (paper_id, place));
 CREATE TABLE IF NOT EXISTS zotero_index (item_key TEXT PRIMARY KEY, arxiv_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS zotero_unlinked (collection_key TEXT NOT NULL, item_key TEXT NOT NULL);
 """
 EVERY = 600            # synchronisation régulière (s), en plus de celle qui suit un changement ici
 SETTLE = 20            # délai après un changement (plusieurs rangements d'affilée : une seule synchronisation)
@@ -193,7 +194,7 @@ def _saved():
 
 def _forget_all():
     with db.connect() as connection:
-        connection.executescript("DELETE FROM zotero_items; DELETE FROM zotero_folders; DELETE FROM zotero_places; DELETE FROM zotero_index;")
+        connection.executescript("DELETE FROM zotero_items; DELETE FROM zotero_folders; DELETE FROM zotero_places; DELETE FROM zotero_index; DELETE FROM zotero_unlinked;")
     db.save_settings({"zoteroIndexVersion": 0})
 
 
@@ -236,15 +237,36 @@ def sync(key, http=None, importer=None, careful=False):
     if not _lock.acquire(blocking=False):
         raise ZoteroError("busy", "Synchronisation déjà en cours")
     try:
-        _ensure()
-        client = Client(key, http)
-        try:
-            return _sync(client, importer or (lambda arxiv_id: library.import_paper(arxiv_id)), careful)
-        finally:
-            if http is None:
-                client.close()
+        return _locked_sync(key, http, importer, careful)
     finally:
         _lock.release()
+
+
+def _locked_sync(key, http=None, importer=None, careful=False):
+    _ensure()
+    client = Client(key, http)
+    try:
+        return _sync(client, importer or (lambda arxiv_id: library.import_paper(arxiv_id)), careful)
+    finally:
+        if http is None:
+            client.close()
+
+
+def start(key):
+    """Synchronisation demandée par la page, en arrière-plan (les imports durent : la requête n'attend pas) ; la page
+    suit status(). Faux si une autre est en cours."""
+    if not _lock.acquire(blocking=False):
+        return False
+
+    def run():
+        try:
+            _locked_sync(key)
+        except Exception as error:  # cause gardée (code traduit par la page), avant de rendre le verrou
+            record_error(*describe(error))
+        finally:
+            _lock.release()
+    threading.Thread(target=run, daemon=True).start()
+    return True
 
 
 def _massive(count, total):
@@ -301,6 +323,8 @@ def _sync(client, importer, careful):
 
     # ---- dossiers ↔ sous-collections de premier niveau ----
     local_folders = {f["id"]: f for f in folders.list_folders()}
+    with db.connect() as connection:  # jamais liés (livre, doublon), déjà rangés là au dernier passage
+        seen = {tuple(r) for r in connection.execute("SELECT collection_key, item_key FROM zotero_unlinked")}
     links, agreed = {}, {}  # dossier → sous-collection ; dossier → nom convenu des deux côtés
     vanished = sum(1 for fid, (key, _) in mapped.items() if fid in local_folders and key not in subs)
     hold_folders = careful and vanished > 1 and vanished * 2 > len(mapped)  # presque toutes disparues : on attend
@@ -340,7 +364,8 @@ def _sync(client, importer, careful):
             # dossier supprimé ici : la sous-collection aussi (pas ses éléments) ; mais si Zotero y a rangé quelque
             # chose depuis la dernière fois (ou y a créé des sous-collections), le dossier revient
             added = bool(children.get(key)) or any(
-                by_saved.get(item["key"]) is None or str(folder_id) not in before.get(by_saved[item["key"]], set())
+                (key, item["key"]) not in seen if by_saved.get(item["key"]) is None
+                else str(folder_id) not in before.get(by_saved[item["key"]], set())
                 for item in client.all(f"/collections/{key}/items/top"))
             name_back = _clean(there["data"]["name"]) if added else None
             if name_back:
@@ -488,6 +513,11 @@ def _sync(client, importer, careful):
 
     _check_stop()
     # ---- fusion des places, article par article ----
+    def unlinked_items():  # éléments jamais liés rangés dans chaque dossier, à l'issue de ce passage
+        linked_keys = set(items.values())
+        return [(c, k) for c in links.values() for k, item in remote.items()
+                if k not in linked_keys and c in item["data"].get("collections", [])]
+
     plan = []
     rescued = set()  # articles d'un dossier supprimé : remis à la racine « arXivReader » dans Zotero
     for pid, key in items.items():
@@ -509,7 +539,8 @@ def _sync(client, importer, careful):
     leaving = [entry for entry in plan if LIBRARY in entry[2] and LIBRARY not in entry[5]]
     if careful and (held or _massive(len(leaving), len(local))):
         report["held"] += len(leaving)
-        _save(items, {pid: kept_before[pid] if pid in rescued else before[pid] for pid in before if pid in items}, who, report)
+        _save(items, {pid: kept_before[pid] if pid in rescued else before[pid] for pid in before if pid in items}, who, report,
+              unlinked_items())
         return report
 
     results, updates, changes = {}, [], []
@@ -577,7 +608,7 @@ def _sync(client, importer, careful):
             report["toZotero"] += 1
     for pid in drop:
         items.pop(pid, None)  # élément supprimé de Zotero : la place a été fusionnée, la liaison est oubliée
-    _save(items, results, who, report)
+    _save(items, results, who, report, unlinked_items())
     return report
 
 
@@ -585,8 +616,10 @@ def by_collection_keys(mapped):
     return {key for key, _ in mapped.values()}
 
 
-def _save(items, results, who, report):
+def _save(items, results, who, report, unlinked):
     with db.connect() as connection:
+        connection.execute("DELETE FROM zotero_unlinked")
+        connection.executemany("INSERT INTO zotero_unlinked (collection_key, item_key) VALUES (?, ?)", unlinked)
         connection.execute("DELETE FROM zotero_items")
         connection.executemany("INSERT INTO zotero_items (paper_id, item_key) VALUES (?, ?)", list(items.items()))
         connection.execute("DELETE FROM zotero_places")
@@ -597,11 +630,12 @@ def _save(items, results, who, report):
 
 
 def status():
+    running = _lock.locked()  # lu d'abord : « terminée » garantit que le résultat lu ensuite est le sien
     settings = db.get_settings()
     return {"connected": bool(settings.get("zoteroApiKey")), "user": settings.get("zoteroUserName") or "",
             "lastSync": settings.get("zoteroLastSync") or "", "lastError": settings.get("zoteroLastError") or "",
             "lastErrorCode": settings.get("zoteroLastErrorCode") or "",
-            "report": settings.get("zoteroReport") or None, "running": _lock.locked()}
+            "report": settings.get("zoteroReport") or None, "running": running}
 
 
 def describe(error):

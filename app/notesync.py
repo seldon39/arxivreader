@@ -12,6 +12,7 @@ import base64
 import hashlib
 import io
 import json
+import logging
 import os
 import platform
 import re
@@ -23,7 +24,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from . import annotations, db, library
+from . import annotations, db, latexml, library
 
 FORMAT = 1
 MARK = "arxivreader-data"
@@ -33,6 +34,7 @@ MAX_TEXT = 20_000_000
 MAX_IMAGES = 200_000_000  # images des zones du PDF, comptées à part du texte des notes
 FIELDS = ("uid", "kind", "target", "color", "quote", "note", "state", "author", "created_at", "updated_at")
 _key_lock = threading.Lock()
+log = logging.getLogger("arxivreader.notesync")
 
 
 # ---------- Clé de l'installation, appareils acceptés ----------
@@ -352,16 +354,54 @@ def _import_paper(payload, report, images=None):
     if not paper_id:
         return
     paper_id = _version_of_notes(payload.get("paper"), paper_id)
+    deleted = [gone for gone in payload.get("deleted") or [] if isinstance(gone, dict)]
+    # articles touchés : celui-ci, et les versions archivées qui portent une note supprimée ailleurs
+    owners = {paper_id, *(annotations.paper_of(gone.get("uid")) for gone in deleted)} - {None}
+    proofs = {owner: annotations.proof_overrides(owner) for owner in owners}
     outcomes, repaired = [], False
     for item in payload.get("annotations") or []:
         outcome = annotations.import_one(paper_id, item)
         outcomes.append(outcome)
         if images and isinstance(item, dict) and item.get("uid") in images:  # zone du PDF : son image (même sans changement, si elle manque)
             repaired |= annotations.import_image(paper_id, item["uid"], images[item["uid"]], replace=outcome != "unchanged")
-    for gone in payload.get("deleted") or []:  # après les notes : une note modifiée plus tard qu'une suppression reste
-        if isinstance(gone, dict):
-            outcomes.append(annotations.import_deletion(paper_id, gone.get("uid"), gone.get("deleted_at")))
+    for gone in deleted:  # après les notes : une note modifiée plus tard qu'une suppression reste
+        owner = annotations.paper_of(gone.get("uid"))
+        outcome = annotations.import_deletion(paper_id, gone.get("uid"), gone.get("deleted_at"))
+        outcomes.append(outcome)
+        if outcome == "deleted" and owner != paper_id and owner not in report["changed"]:
+            report["changed"].append(owner)
     for outcome in outcomes:
         report[outcome] += 1
     if (repaired or any(outcome != "unchanged" for outcome in outcomes)) and paper_id not in report["changed"]:
         report["changed"].append(paper_id)
+    for owner in owners:
+        if annotations.proof_overrides(owner) != proofs[owner]:
+            _refresh_proofs(owner)
+
+
+def _refresh_proofs(paper_id):
+    """Emplacements de preuve importés : structure affichée refaite (article pas encore là : son import les lira)."""
+    paper = db.get_paper(paper_id)
+    if not paper or paper.get("source") == library.PENDING:
+        return
+    if library.paper_lock(paper_id).locked():  # mise à jour ou réparation en cours (des minutes) : la requête n'attend pas
+        threading.Thread(target=_refresh_later, args=(paper,), daemon=True).start()
+    else:
+        _refresh_now(paper)
+
+
+def _refresh_later(paper):
+    with library.paper_lock(paper["id"]):
+        pass
+    # version archivée entre-temps par la mise à jour : ses emplacements de preuve l'ont suivie
+    paper = db.get_paper(library.archive_key(paper["id"], paper["version"])) or db.get_paper(paper["id"])
+    if paper:
+        _refresh_now(paper)
+
+
+def _refresh_now(paper):
+    try:
+        if structure := library.load_structure(paper["id"]):
+            latexml.reanalyze_shown(paper, structure)
+    except Exception as error:  # notes importées : seul l'affichage attendra
+        log.warning("emplacements de preuve de %s non appliqués : %s", paper["id"], error)

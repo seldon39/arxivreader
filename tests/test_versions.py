@@ -764,6 +764,116 @@ class NotesExport(Base):
         self.assertEqual(db.archives_of(ID), [])
         self.assertEqual([a["note"] for a in annotations.list_for(ID)], ["Fiche"])
 
+    def manual(self, paper_id=ID):
+        return library.load_structure(paper_id)["nodes"][0]["manual"]
+
+    def test_imported_proof_locations_reach_the_displayed_structure(self):
+        self.installed(2)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        chosen = self.file(export.paper_markdown(ID, "fr"))
+        annotations.clear_proof(ID, "S1.Thm1")
+        cleared = self.file(export.paper_markdown(ID, "fr"))
+        library.remove_paper(ID)  # « autre ordinateur » : article déjà là, sans choix
+        self.installed(2)
+        self.assertIsNone(self.manual())
+        self.assertEqual(notesync.import_files([chosen])["added"], 1)
+        self.assertEqual(self.manual(), "admitted")
+        self.assertEqual(notesync.import_files([cleared])["deleted"], 1)  # choix effacé ailleurs : détection rendue
+        self.assertIsNone(self.manual())
+
+    def test_import_of_proof_locations_does_not_wait_for_an_update(self):
+        """Article verrouillé (mise à jour en cours) : l'import répond ; la version archivée entre-temps est réanalysée."""
+        self.installed(1)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        exported = self.file(export.paper_markdown(ID, "fr"))
+        library.remove_paper(ID)
+        self.installed(1)
+        started, imported, reports = threading.Event(), threading.Event(), []
+
+        def slow(arxiv_id, version, ar5iv=True):
+            started.set()
+            imported.wait(5)
+            return html(arxiv_id, version)
+
+        def notes():
+            started.wait(5)
+            reports.append(notesync.import_files([exported]))
+            reports.append(library.paper_lock(ID).locked())
+            imported.set()
+        thread = threading.Thread(target=notes)
+        thread.start()
+        with mock.patch.object(library, "fetch_metadata", return_value=metadata(2)), \
+             mock.patch.object(library, "fetch_html", side_effect=slow), mock.patch.object(library, "fetch_source", return_value=None):
+            library.import_paper(ID)
+        thread.join()
+        self.assertEqual((reports[0]["added"], reports[1]), (1, True))  # répondu pendant la mise à jour
+        for _ in range(500):
+            if self.manual(f"{ID}v1"):
+                break
+            time.sleep(0.01)
+        self.assertEqual((self.manual(f"{ID}v1"), self.manual()), ("admitted", None))
+
+    def test_proof_location_applied_to_a_version_downloaded_for_the_notes(self):
+        self.installed(1)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        exported = self.file(export.paper_markdown(ID, "fr"))
+        library.remove_paper(ID)
+        self.installed(2)
+        with mock.patch.object(library, "_start_version"):
+            notesync.import_files([exported])
+        with mock.patch.object(library, "fetch_metadata", return_value=metadata(1)), \
+             mock.patch.object(library, "fetch_html", side_effect=html), mock.patch.object(library, "fetch_source", return_value=None):
+            library.import_version(ID, 1)
+        self.assertEqual(self.manual(f"{ID}v1"), "admitted")
+
+    def test_proof_location_imported_during_the_download(self):
+        def arrives_meanwhile(arxiv_id, version, ar5iv=True):
+            annotations.set_proof(ID, "S1.Thm1", "admitted")
+            return html(arxiv_id, version)
+        with mock.patch.object(library, "fetch_metadata", return_value=metadata(2)), \
+             mock.patch.object(library, "fetch_html", side_effect=arrives_meanwhile), \
+             mock.patch.object(library, "fetch_source", return_value=None):
+            library.import_paper(ID)
+        self.assertEqual(self.manual(), "admitted")
+
+    def test_deletion_reaches_a_note_archived_by_an_update_here(self):
+        def highlight(paper_id, uid=None):
+            row = annotations.create(paper_id, "highlight", {"start": {"id": "S1.Thm1", "offset": 0}, "end": {"id": "S1.Thm1", "offset": 4}},
+                                     "green", "Text", uid=uid)
+            with db.connect() as connection:  # écrite bien avant sa suppression
+                connection.execute("UPDATE annotations SET updated_at = '2000-01-01 00:00:00' WHERE id = ?", (row["id"],))
+            return row
+        # autre ordinateur : surlignage de la v1 supprimé, puis article mis à jour et notes exportées
+        self.installed(1)
+        note = highlight(ID)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        uid = note["uid"]
+        with db.connect() as connection:
+            proof_uid = connection.execute("SELECT uid FROM annotations WHERE kind = 'proof'").fetchone()[0]
+        annotations.delete(note["id"])
+        annotations.clear_proof(ID, "S1.Thm1")
+        self.installed(2)
+        exported = self.file(export.paper_markdown(ID, "fr"))
+        # ici : mêmes notes encore là, parties avec la version 1 à la mise à jour
+        library.remove_paper(ID)
+        self.installed(1)
+        highlight(ID, uid)
+        annotations.set_proof(ID, "S1.Thm1", "admitted")
+        with db.connect() as connection:
+            connection.execute("UPDATE annotations SET uid = ?, updated_at = '2000-01-01 00:00:00' WHERE kind = 'proof'", (proof_uid,))
+        self.installed(2)
+        archive = f"{ID}v1"
+        library.reanalyze(archive, library.load_structure(archive))
+        self.assertEqual((len(annotations.list_for(archive)), self.manual(archive)), (2, "admitted"))
+        report = notesync.import_files([exported])
+        self.assertEqual((report["deleted"], annotations.list_for(archive), self.manual(archive)), (2, [], None))
+        self.assertIn(archive, report["changed"])
+        # la note d'un autre article reste
+        db.save_paper({"id": "other", "arxiv_id": "", "version": None, "title": "O", "authors": [], "abstract": "", "categories": []})
+        other = highlight("other")
+        self.assertEqual(annotations.import_deletion(ID, other["uid"], "2999-01-01 00:00:00"), "unchanged")
+        self.assertEqual(len(annotations.list_for("other")), 1)
+
     def test_report_counts_only_papers_really_added(self):
         report = {"papers": 0, "added": 0, "updated": 0, "unchanged": 0, "missing": []}
         self.installed(2)

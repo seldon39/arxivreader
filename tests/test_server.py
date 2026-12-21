@@ -45,6 +45,11 @@ class Requests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/papers/bad%0A").status_code, 400)
         self.assertEqual(self.client.put("/api/papers/none/proofs/x", json={"mode": "immediate"}).status_code, 404)
 
+    def test_no_route_erases_a_paper(self):  # notes et échanges partiraient avec ; la page ne fait que retirer
+        db.save_paper({"id": "a1", "arxiv_id": "a1", "version": 1, "title": "T", "authors": [], "abstract": "", "categories": []})
+        self.assertEqual(self.client.delete("/api/papers/a1", headers={"Content-Type": "application/json"}).status_code, 405)
+        self.assertIsNotNone(db.get_paper("a1"))
+
 
 class Settings(unittest.TestCase):
     def setUp(self):

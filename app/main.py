@@ -750,20 +750,16 @@ def _html_structure(paper_id, structure):
     return structure
 
 
-def _html_ready(paper):
-    return paper.get("source") in latexml.SOURCES and latexml.state(paper) == "ready"
-
-
 def _reanalyze(paper_id, structure):
     """Version HTML de LaTeXML affichée : sa structure, refaite sur sa page ; sinon celle de l'article."""
-    if _html_ready(checked_paper(paper_id)):
-        return _html_structure(paper_id, latexml.reanalyze(paper_id))
-    return library.reanalyze(paper_id, structure)
+    paper = checked_paper(paper_id)
+    result = latexml.reanalyze_shown(paper, structure)
+    return _html_structure(paper_id, result) if latexml.ready(paper) else result
 
 
 def _checked_node(paper_id, node_id):
     paper = checked_paper(paper_id)
-    structure = latexml.structure(paper_id) if _html_ready(paper) else library.load_structure(paper_id)
+    structure = latexml.structure(paper_id) if latexml.ready(paper) else library.load_structure(paper_id)
     if not structure or not any(n["id"] == node_id for n in structure["nodes"]):
         raise HTTPException(404, "Unknown statement")
     return structure
@@ -1262,14 +1258,6 @@ def open_paper_version(paper_id: str, version: int):
 def paper_importing(paper_id: str):
     checked_paper(paper_id)
     return {"running": library.importing(paper_id)}
-
-
-@app.delete("/api/papers/{paper_id}")
-def remove(paper_id: str):
-    zotero.touch()  # effacé : retiré des collections Zotero au prochain passage
-    checked_paper(paper_id)
-    library.remove_paper(paper_id)
-    return {"ok": True}
 
 
 @app.get("/api/feed")
@@ -1914,19 +1902,14 @@ def zotero_status():
 
 
 @app.post("/api/zotero/sync")
-async def zotero_sync():
-    """Synchronisation demandée (bouton des réglages) ; l'erreur est aussi gardée pour l'état affiché."""
+def zotero_sync():
+    """Synchronisation demandée (bouton des réglages), lancée en arrière-plan : la page suit GET /api/zotero."""
     key = db.get_settings().get("zoteroApiKey")
     if not key:
         return JSONResponse({"code": "no-key", "error": "Pas de clé Zotero"}, status_code=400)
-    try:
-        report = await run_in_threadpool(zotero.sync, key)
-    except Exception as error:  # cause gardée (code traduit par la page) et renvoyée
-        code, message = zotero.describe(error)
-        if code != "busy":
-            zotero.record_error(code, message)
-        return JSONResponse({"code": code, "error": message}, status_code=409 if code == "busy" else 502)
-    return {**zotero.status(), "report": report}
+    if not zotero.start(key):
+        return JSONResponse({"code": "busy", "error": "Synchronisation déjà en cours"}, status_code=409)
+    return zotero.status()
 
 
 @app.get("/api/settings")

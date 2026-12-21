@@ -131,6 +131,61 @@ class Library(unittest.TestCase):
         self.assertIsNone(safety.status(db.DB_PATH)["recovery"]["restored"])
         self.assertTrue(list((self.tmp / "backups").glob("corrupt-*.db")))
 
+    def corrupted_with_snapshot(self):
+        db.init()
+        self.note("precious")
+        safety.snapshot(db.DB_PATH, today="2026-01-01")
+        db.DB_PATH.write_bytes(b"not a database" * 100)
+
+    def test_failed_restore_leaves_the_library_in_place(self):
+        """Disque plein pendant la copie : la base abîmée reste là, le démarrage suivant recommence."""
+        self.corrupted_with_snapshot()
+        with unittest.mock.patch.object(safety.shutil, "copyfile", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(OSError):
+                db.init()
+        self.assertTrue(db.DB_PATH.exists())
+        self.assertEqual(list(self.tmp.glob("*.restoring*")), [])
+        db.init()
+        self.assertEqual(db.get_settings()["note"], "precious")
+
+    def test_interrupted_restore_is_finished(self):
+        """Arrêt entre la mise de côté de la base abîmée et la mise en place de la copie."""
+        self.corrupted_with_snapshot()
+        replace = os.replace
+
+        def killed(source, target):
+            if pathlib.Path(target) == db.DB_PATH:
+                raise KeyboardInterrupt
+            replace(source, target)
+        with unittest.mock.patch.object(safety.os, "replace", killed):
+            with self.assertRaises(KeyboardInterrupt):
+                db.init()
+        self.assertFalse(db.DB_PATH.exists())
+        db.init()
+        self.assertEqual(db.get_settings()["note"], "precious")
+        self.assertEqual(safety.status(db.DB_PATH)["recovery"]["restored"], "arxivreader-2026-01-01.db")
+
+    def test_interrupted_restore_with_a_damaged_copy(self):
+        """Copie en attente abîmée elle aussi : une copie saine est reprise, pas une base neuve en silence."""
+        self.corrupted_with_snapshot()
+        os.replace(db.DB_PATH, self.tmp / "test.db.restoring")
+        db.init()
+        self.assertEqual(db.get_settings()["note"], "precious")
+        self.assertEqual(safety.status(db.DB_PATH)["recovery"]["restored"], "arxivreader-2026-01-01.db")
+
+    def test_unreadable_snapshot_is_not_replaced_by_an_empty_library(self):
+        self.corrupted_with_snapshot()
+        check = safety._check
+
+        def unreadable(path):
+            if pathlib.Path(path) != db.DB_PATH:
+                raise sqlite3.OperationalError("disk I/O error")
+            return check(path)
+        with unittest.mock.patch.object(safety, "_check", unreadable):
+            with self.assertRaises(sqlite3.OperationalError):
+                db.init()
+        self.assertTrue(db.DB_PATH.exists())
+
     def test_newer_snapshot_not_restored(self):
         db.init()
         safety.snapshot(db.DB_PATH, today="2026-01-01")

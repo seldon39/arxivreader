@@ -1122,11 +1122,15 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   was deleted here, put in the Zotero 7 trash or deleted for good (Zotero 6, trash emptied before the sync: the item no
   longer carries the subcollection, and a removal cannot be told from the deletion), even after an interrupted pass.
   Consequence: after "Synchronise now", the papers of folders that vanished together with their items are kept.
+  A folder deleted here comes back only if something was filed into its subcollection since the last pass: items that
+  are never linked (no arXiv identifier, duplicate) are told apart by the table `zotero_unlinked`, rewritten at the
+  end of each successful pass.
 - **No request from the page may wait for long** (WebKit may abandon a request that has gone about
   one minute without a response): an import always goes to the background (`POST /api/papers`, update
   `POST /api/papers/{id}/refresh` tracked through `…/importing`), a server-side wait is capped at 45 s (`ensure_ready(..., timeout=45)`, also in `ai._other_version`: the question to the AI is silent until the prompt is built)
   and the page asks again; the arXiv API has a patient second attempt (`arxiv.api_get`, also for
-  `search._fetch`) but gives up at once when arXiv refuses requests; the daily feed comes from RSS, the rest (followed authors, journals, citations) in the background; the graph of related papers is
+  `search._fetch`) but gives up at once when arXiv refuses requests; Zotero's "Synchronise now" starts a thread
+  (`zotero.start`, followed by `zotero.js` on `GET /api/zotero`, which gets the error if it fails); the daily feed comes from RSS, the rest (followed authors, journals, citations) in the background; the graph of related papers is
   built in the background (`POST /api/related`, tracked by `GET /api/related/status`, stopped by `POST /api/related/cancel`:
   checkpoints `related._step` and `related._wait` between two requests); "Themes by AI" (`POST /api/related/themes`,
   up to ten minutes) streams NDJSON: an empty line every `main.THEMES_KEEPALIVE` seconds, then `{graph}` or
@@ -1150,8 +1154,10 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   `backups/arxivreader-YYYY-MM-DD.db`, 7 kept, vector cache left out; `ARXIVREADER_NO_SNAPSHOT` for tests), then prunes the
   feed. The check opens the file normally (not read-only, so that SQLite replays a leftover journal) and only a proven
   corruption (`malformed`, `not a database`, `corrupt`) sets the file aside as `backups/corrupt-<date>.db` and puts the
-  latest sound copy back (`recovery.json` says what happened, shown in Settings); a busy or unreadable database (rights,
-  disk) raises instead and is never moved. A database whose `PRAGMA user_version` is above `safety.DB_VERSION` is refused
+  latest sound copy back (`recovery.json` says what happened, shown in Settings). The copy is written and synced as
+  `arxivreader.db.restoring` before the damaged file is moved: a failed copy leaves it in place for the next start, and a
+  start interrupted between the two renames puts the ready copy in place. A busy or unreadable database (rights,
+  disk) raises instead and is never moved; so does a damaged one when no copy is sound but one could not be read. A database whose `PRAGMA user_version` is above `safety.DB_VERSION` is refused
   (`NewerLibrary`), never downgraded: raise `DB_VERSION` when a release changes the schema in a way the previous code
   could not read. Every `sqlite3.connect` of the code is `connect(timeout=30)` (`db.connect`, `safety.BUSY_TIMEOUT`): a
   writer waits for another (the `VACUUM` of the pruning) instead of failing with "database is locked"; `feedprune.prune`
@@ -1174,9 +1180,12 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   `status = 'running'` (`ai.stop_running` closes whatever is still `running` as `stopped` at startup, in `main.lifespan`; `GET /api/ai/running` tells the Mac shell
   what is in progress, to ask before quitting). Block tags added to a prompt go through `ai._neutral`.
 - **Notes between computers**: a deleted annotation leaves a row in `annotation_deletions` (uid, paper, date), carried by
-  the export so that an import does not bring it back (the latest change wins; forgotten after about a year); `db._one_row_per_statement` merges
+  the export so that an import does not bring it back (the latest change wins; forgotten after about a year; it also
+  reaches the note where it is here on an archived version of the same paper); `db._one_row_per_statement` merges
   duplicates once and creates the unique partial indexes `annotations_single` and `annotations_general`: a new kind of
-  annotation that must exist once per statement has to be excluded from, or added to, those indexes.
+  annotation that must exist once per statement has to be excluded from, or added to, those indexes. A proof location set
+  or cleared by an import is only seen once the structure is analysed again: `latexml.reanalyze_shown` (shared with the
+  proofs routes) for a paper already there (in a thread if an update holds its `paper_lock`), `library._apply_proofs` after a download that ends later.
 - **Reading position** (`papers.position`, 200 characters): `id`, `id@pixels` or `pdf:page:top`
   (`position.js`). An old app reads the PDF form as an unknown id and ignores it; keep the forms prefix-compatible. The
   history of jumps (`trail.js`) stores anchors (element and offset, or PDF page and height), never raw pixels, since the layout changes with the
