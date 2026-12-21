@@ -1,0 +1,23 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_31a0fd76684a54 639-640
+static/js/reader.js
+  s_a838f9eccd6db6::t_1743a07abe3c37 977-978
+tests/test_reader_layout.py
+  s_a838f9eccd6db6::t_b4be0bf9a93c30 340-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c843566def504b125e0e0f8831954d4e4800da93",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "unknown"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
