@@ -23,6 +23,16 @@ class Consoles(unittest.TestCase):
         self.assertEqual(calls, [0x08000000, 0x10])
 
 
+class SmokeTest(unittest.TestCase):
+    def test_uninstaller_is_checked_against_the_real_library(self):
+        script = (LAUNCHER.parent / "smoke.ps1").read_text(encoding="utf-8")
+        marker = '$marker = "$env:LOCALAPPDATA\\arXivReader\\'  # bibliothèque par défaut (launcher.library_folder)
+        self.assertIn(marker, script)
+        self.assertLess(script.index("if ($env:CI) {"), script.index(marker))  # jamais écrit chez un utilisateur
+        self.assertLess(script.index("Set-Content $marker"), script.index('"arXivReader-setup.exe") -ArgumentList'))
+        self.assertLess(script.index('"$installed\\unins000.exe"'), script.index("-not (Test-Path $marker)"))
+
+
 class SingleInstance(unittest.TestCase):
     def launcher(self):
         spec = importlib.util.spec_from_file_location("launcher", LAUNCHER)
