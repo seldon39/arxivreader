@@ -165,6 +165,14 @@ class Library(unittest.TestCase):
         self.assertEqual(db.get_settings()["note"], "precious")
         self.assertEqual(safety.status(db.DB_PATH)["recovery"]["restored"], "arxivreader-2026-01-01.db")
 
+    def test_interrupted_restore_with_a_damaged_copy(self):
+        """Copie en attente abîmée elle aussi : une copie saine est reprise, pas une base neuve en silence."""
+        self.corrupted_with_snapshot()
+        os.replace(db.DB_PATH, self.tmp / "test.db.restoring")
+        db.init()
+        self.assertEqual(db.get_settings()["note"], "precious")
+        self.assertEqual(safety.status(db.DB_PATH)["recovery"]["restored"], "arxivreader-2026-01-01.db")
+
     def test_unreadable_snapshot_is_not_replaced_by_an_empty_library(self):
         self.corrupted_with_snapshot()
         check = safety._check

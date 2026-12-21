@@ -100,15 +100,17 @@ def prepare(db_path):
     folder = backups_dir(db_path)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     if not db_path.exists():
-        if temp.exists():  # arrêt entre la mise de côté et la mise en place : la copie est remise
-            version, ok = _check(temp)
-            if ok:
-                _refuse_newer(version)
-                folder.mkdir(parents=True, exist_ok=True)
-                _set_aside_journals(db_path, folder, stamp)
-                os.replace(temp, db_path)
-                return status(db_path)["recovery"]
-        return None
+        if not temp.exists():
+            return None
+        version, ok = _check(temp)  # arrêt entre la mise de côté et la mise en place : la copie est remise
+        if ok:
+            _refuse_newer(version)
+        folder.mkdir(parents=True, exist_ok=True)
+        _set_aside_journals(db_path, folder, stamp)
+        os.replace(temp, db_path)
+        if ok:
+            return status(db_path)["recovery"]
+        # copie abîmée elle aussi (coupure de courant) : remplacée ci-dessous, jamais par une base neuve sans le dire
     version, ok = _check(db_path)
     if ok:
         _refuse_newer(version)
