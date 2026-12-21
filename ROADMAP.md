@@ -85,7 +85,10 @@ finished work or steps not yet made into an issue.
 - Figures and tables closer to the PDF (p{} columns at text scale and widened to their longest word, subfigures side
   by side with aligned captions, cells on the baseline, captions as `\caption`, framed `\parbox`, tall images capped
   at the window height, faded edge on tables that scroll, siunitx units upright, TikZ paragraph labels centred): done
-  in 1.19.3.
+  in 1.19.3. Rows of commutative diagrams exactly on their baseline, clipped regions, shadings and even-odd fills of
+  TikZ drawings kept: done in 1.19.6.
+- Audit of the whole code (61 defects fixed; the Claude CLI no longer reads local files named `@path` in a paper): done
+  in 1.19.6.
 - [#12](https://github.com/seldon39/arxivreader/issues/12) Cancelling a related-papers build should interrupt
   the request in flight.
 
