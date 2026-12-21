@@ -1,0 +1,23 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_ffb4e44540973c 805
+app/ai.py
+  s_a838f9eccd6db6::t_75b8dae3aadc0e 766-768,773,777
+tests/test_ai.py
+  s_a838f9eccd6db6::t_6b08ca6bc5c4a6 1114-1118,1853-1854
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a2a5166fa777e9b188f7b0073c62f481ffd5b233",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "unknown"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
