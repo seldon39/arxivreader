@@ -1,0 +1,35 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_138f6b1d110edb 442-443
+tests/test_reader_layout.py
+  s_a838f9eccd6db6::t_6f1c56356df330 181-193,279-281,292-293,296-299,309-314,355-358
+static/js/amsfix.js
+  s_ada5c79909d4f3::t_0c8a4d3d186bdb 183-184
+static/js/figures.js
+  s_ada5c79909d4f3::t_164ef71e4d9ea8 88-89,91-93,95-100
+static/js/reader.js
+  s_ada5c79909d4f3::t_235440e1e9188f 931
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aae1c0e8eaaa0a843c7b286567eb6c9a77d19802",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "unknown"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    },
+    "s_ada5c79909d4f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-af99c31368541899c",
+        "model": "unknown"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
