@@ -1969,7 +1969,7 @@ def export_text(exchange, paper, structure, language="fr"):
              + (f"\nhttps://arxiv.org/abs/{paper['arxiv_id']}v{paper['version']}" if paper.get("arxiv_id") else "")]
     target = next((item["target"] for item in chain if item.get("target")), None)  # suite d'un échange : son énoncé
     node = next((n for n in structure.get("nodes", []) if n["id"] == target), None)
-    if node is not None and soup is not None:
+    if node is not None and (soup is not None or node.get("tex")):  # « tex » : article lu dans le PDF (source TeX)
         focus = _node_text(soup, index, structure, node).replace("<focus", "<excerpt").replace("</focus>", "</excerpt>")
         parts.append(focus[:6000] + ("\n[…]" if len(focus) > 6000 else ""))
     for item in chain:

@@ -184,6 +184,18 @@ class AI(unittest.TestCase):
         client = TestClient(main.app, base_url=f"http://{main.HOST}:{main.PORT}")
         self.assertIn("Et pourquoi", client.get(f"/api/ai/{follow['id']}/export").json()["text"])
 
+    def test_export_of_a_paper_known_by_its_tex_source(self):
+        folder = library.PAPERS / "p1"
+        (folder / "content.html").unlink()
+        (folder / "source.tex").write_text("\\begin{document}Text.\\end{document}", encoding="utf-8", newline="\n")
+        structure = {"nodes": [{"id": "n1", "kind": "lemma", "label": "Lemma 1", "tex": "The kernel $P$ is smooth.",
+                                "proofTex": "By ellipticity of the operator.", "proofs": []}]}
+        made = ai.create("p1", "explain", "n1", None, None, None, "opus")
+        ai.finish(made["id"], "Voici.", "done")
+        text = ai.export_text(ai.get(made["id"]), self.paper, structure, "en")
+        self.assertIn('<excerpt kind="statement" label="Lemma 1">\nThe kernel $P$ is smooth.', text)
+        self.assertIn("By ellipticity of the operator.", text)
+
     def test_share_text(self):
         # « Envoyer à… » : références, lien, puis le texte de l'article (sans le texte invisible)
         text = ai.share_text(self.paper, "fr")
