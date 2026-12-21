@@ -518,6 +518,11 @@ class EndNotes(Setup):
             self.assertNotIn("Notes de relecture", archive.read("my draft (annoté)/main.tex").decode("utf-8"))
         self.assertEqual(self.client.get(f"/api/papers/{pid}/tex-annotated?mode=todo&endnotes=2").status_code, 400)
 
+    def test_item_starting_with_a_bracket(self):
+        lines = texexport.long_tex("- [0,1) x\n- [ ] check\n\n1. [BBS08] does it", set())
+        self.assertEqual([l for l in lines if l.startswith("\\item")],
+                         ["\\item{} [0,1) x", "\\item{} [ ] check", "\\item{} [BBS08] does it"])
+
     def test_threshold_and_markdown(self):
         title = "Passage surligné, page 1"
         self.assertFalse(texexport.is_long(title, "x" * 200, "wide"))
@@ -540,8 +545,8 @@ class EndNotes(Setup):
             "```\ncode {x}\n```\n---\n> quoted", known),
             ["\\textbf{Head}\\par",
              "Text \\textbf{bold} \\emph{it} \\texttt{a\\_b} link $x \\in \\R$ \\$\\textbackslash{}evil\\{y\\}\\$ 50\\%.\\par",
-             "\\begin{itemize}" + texexport.LIST_SPACING, "\\item one more", "\\item two $a$", "\\end{itemize}",
-             "\\begin{enumerate}" + texexport.LIST_SPACING, "\\item first", "\\item second", "\\end{enumerate}",
+             "\\begin{itemize}" + texexport.LIST_SPACING, "\\item{} one more", "\\item{} two $a$", "\\end{itemize}",
+             "\\begin{enumerate}" + texexport.LIST_SPACING, "\\item{} first", "\\item{} second", "\\end{enumerate}",
              "\\[\\frac{1}{2}\\]\\par", "\\textbackslash{}[ \\textbackslash{}badone \\textbackslash{}]\\par",
              "{\\ttfamily\\noindent code \\{x\\}\\par}", "\\medskip", "quoted\\par"])
         # début coupé entre deux mots
@@ -696,6 +701,27 @@ class Safety(unittest.TestCase):
                           r"\end{thebibliography}"])              # 10
         states = texexport.scan(text, True, macros)
         self.assertEqual([i for i, s in enumerate(states) if not s[1]], [2, 4, 7, 9])
+
+    def test_literal_arguments_and_intervals_leave_nothing_open(self):
+        for line in (r"See \url{http://example.org/data%20set}.", r"\href{http://x.org/a%20b}{a link}", r"\path{a%b}",
+                     r"\href[page=2]{x.pdf#%}{t}", r"\nolinkurl{a%b}", r"\url|a{b%|", r"\mintinline{python}{a % b}",
+                     r"\mintinline[fontsize=\small]{python}{$}", r"\mintinline{c}|{%|", r"\Verb|{|",
+                     r"\Verb[commandchars=\\\{\}]|$|", r"\emph{\lstinline[language=C]|a|}", r"\lstinline[language=C]{%}",
+                     r"\Verb*|{|", r"\lstinline#{%#", r"\lstinline.{."):
+            self.assertTrue(texexport.scan(line, True)[-1][1], line)
+        # ce qui suit l'argument est lu comme avant ; définition de la commande et \path de TikZ inchangés
+        self.assertFalse(texexport.scan(r"\url{a%b} \footnote{open", True)[-1][1])
+        self.assertFalse(texexport.scan(r"\href{a%b}{open", True)[-1][1])
+        self.assertTrue(texexport.scan(r"\renewcommand{\url}[1]{#1} \def\path#1{#1}", True)[-1][1])
+        self.assertFalse(texexport.scan(r"\path[draw] (0,0) node {open", True)[-1][1])
+        self.assertTrue(texexport.scan("\\def\\temp{\\Verb\"}\ntext", True)[-1][1])  # délimiteur seul : la suite est lue
+        for text in ("\\begin{equation}\n[0,1) \\ni x\n\\end{equation}\nafter",
+                     "\\begin{align*}\n\\begin{cases}\n[0,1) & x\n\\end{cases}\n\\end{align*}\nafter"):
+            self.assertTrue(texexport.scan(text, True)[-1][1], text)
+        # filet : un titre de section referme ce qui aurait été mal compté
+        states = texexport.scan("{\n\\section{Next}\ntext", True)
+        self.assertEqual([s[1] for s in states], [True, True, True, True])
+        self.assertFalse(texexport.scan("{\nwords\ntext", True)[-1][1])
 
 
 class Copy(Setup):
@@ -960,6 +986,71 @@ class Fixes(Setup):
     def with_sync(self, pid, sync):
         (library.paper_dir(pid) / texfile.SYNCTEX).write_bytes(b"")
         return mock.patch.object(texexport.synctex, "load", lambda *a, **k: sync)
+
+    def test_margin_note_stays_after_a_url_with_a_percent_sign(self):
+        (self.project / "main.tex").write_text(
+            "\\documentclass{article}\n\\begin{document}\nSee \\url{http://example.org/data%20set} first.\n\n"
+            "Some uniquely placed words in the text.\n\\end{document}\n", encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        self.pdf_note(pid, "uniquely placed words in the text", "After the address")
+        self.assertEqual(todo_before(self.annotated("todo", "main.tex"), "After the address"),
+                         "Some uniquely placed words in the text.")
+
+    def test_code_environments_of_the_project_are_verbatim(self):
+        declared = texexport.declared_verbatim([
+            "\\lstnewenvironment{python}{}{}\n\\newminted{sage}{}\n\\newminted[shell]{bash}{}\n% \\lstnewenvironment{no}{}{}",
+            "\\DefineVerbatimEnvironment{code}{Verbatim}{}\n\\newtcblisting[auto counter]{box}{}\n\\newverbatim{raw}{}{}{}{}"])
+        self.assertEqual(declared, {"python", "sagecode", "sagecode*", "shell", "shell*", "code", "box", "raw"})
+        (self.project / "local.sty").write_text("\\lstnewenvironment{python}{}{}\n", encoding="utf-8", newline="\n")
+        source = ("\\documentclass{article}\n\\usepackage{listings,local}\n\\begin{document}\nSome words first.\n\n"
+                  "\\begin{python}\ndef zyzzyva(alphabet):\n    return alphabet\n\\end{python}\n\\end{document}\n")
+        (self.project / "main.tex").write_text(source, encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        self.pdf_note(pid, "def zyzzyva(alphabet)", "Rename this function")
+        for mode in ("comments", "todo"):
+            text = self.annotated(mode, "main.tex")
+            self.assertIn("% Rename this function", text)
+            inside = text.split("\\begin{python}\n")[1].split("\\end{python}")[0]
+            self.assertEqual(inside, "def zyzzyva(alphabet):\n    return alphabet\n", mode)
+
+    def test_beamer_talk_gets_comments_only(self):
+        source = ("\\documentclass[11pt]{beamer}\n\\begin{document}\n\\begin{frame}\nSome uniquely placed words.\n"
+                  "\\end{frame}\n\\end{document}\n")
+        (self.project / "main.tex").write_text(source, encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        self.pdf_note(pid, "Some uniquely placed words", "Slide note")
+        for language in ("fr", "en"):
+            summary = texexport.summary(pid, "todo", language)
+            self.assertIn(texexport._words(language)["warn"]["beamer"], summary["warnings"])
+            self.assertEqual((summary["todoMacro"], summary["endnotes"]), (None, 0))
+        text = self.annotated("todo", "main.tex")
+        self.assertIn("% Slide note", text)
+        self.assertNotIn(texexport.MACRO + "[", text)
+        self.assertNotIn("todonotes}", text)
+        self.assertIn(texexport._words("fr")["modes"]["comments"], text)
+        self.assertEqual(strip_notes(text), source)
+        self.assertNotIn(texexport._words("fr")["warn"]["beamer"], texexport.summary(pid, "comments", "fr")["warnings"])
+
+    def test_statement_opened_by_a_shorthand(self):
+        (self.project / "main.tex").write_text(
+            "\\documentclass{article}\n\\newtheorem{thm}{Theorem}\n\\newcommand{\\bthm}{\\begin{thm}}\n"
+            "\\newcommand{\\ethm}{\\end{thm}}\n\\begin{document}\nWords.\n\n\\bthm[A title\non two lines]\\label{thm:x}\n"
+            "Let x.\n\\ethm\n\\end{document}\n", encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        annotations.create(pid, "block", {"id": "tex-lbl-thm:x"}, note="On the theorem")
+        text = self.annotated("todo", "main.tex")
+        self.assertEqual(todo_before(text, "On the theorem"), "Let x.")
+        self.assertLess(text.index("% On the theorem"), text.index("\\bthm[A title\non two lines]"))
+
+    def test_far_climb_said_approximate(self):
+        body = "\\begin{figure}\n" + "\n" * texexport.FAR_CLIMB + "words far inside the float\n\\end{figure}\n"
+        (self.project / "main.tex").write_text("\\documentclass{article}\n\\begin{document}\n" + body
+                                               + "\\end{document}\n", encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        self.pdf_note(pid, "words far inside the float", "Far note")
+        entry = texexport.plan_json(pid, "todo", "en")[0]
+        self.assertEqual((entry["precision"], entry["title"].endswith("approximate location")), ("approx", True))
+        self.assertEqual(texexport.plan_json(pid, "comments", "en")[0]["precision"], "exact")
 
     def test_ai_origin_in_margin_note(self):
         pid = self.import_without_tex()
@@ -1759,7 +1850,7 @@ class Compiled(Setup):
         self.assertIn(letters("Claude (proposé, non vérifié)"), letters(margin))
         # texte entier : paragraphes, liste, gras, formule sûre gardée, formule inconnue montrée en texte
         self.assertIn("\\begin{itemize}" + texexport.LIST_SPACING + "% [arXivReader]", source)
-        self.assertIn("\\item first item of the list% [arXivReader]", source)
+        self.assertIn("\\item{} first item of the list% [arXivReader]", source)
         self.assertIn("\\[\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}\\]", source)
         self.assertIn("\\textbf{bold words} and $x^2 \\geq 0$ and unsafe \\$\\textbackslash{}foo\\{x\\}\\$", source)
         self.assertIn("\\foo{x}", flat.replace(" ", ""))

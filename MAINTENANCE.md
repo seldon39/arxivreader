@@ -463,6 +463,14 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   environments the class provides (svjour3, siamart: `CLASS_THEOREMS` in `texstructure.declarations`, a standard
   name used with no `\newtheorem` nor `\newenvironment`, own counter, printed numbers from the `.aux` when compiled
   here). Up to 1.14.12 these papers had no statement at all (6 out of 75 arXiv sources of 2016-2021).
+  Argument-free shorthands whose body is exactly a `\begin` or `\end` of a statement or proof are expanded before the
+  analysis (`texstructure.shorthands`); what they open gets its own ids (`tex-thm-s1`), so that the rank-based ids of the
+  others, which hold the notes of arXiv papers, do not move. Those of equations (and of `\nonumber`) only count for
+  numbering: rewriting the text of a statement would change its text-derived identifier (`stable_ids`) and detach its
+  notes. Simulated numbers:
+  numbered equations advance the counter only when a statement shares it (`\newtheorem{theorem}[equation]`), one per row
+  in align, gather and the like, the last empty one included as LaTeX does; the `appendices` environment numbers like
+  `\appendix`.
   List labels unknown to LaTeXML ("(enumi)", e.g. `\greek*` from moreenum): redone by `relabelLists`
   (amsfix.js) based on the source (`texsource._label_format`), cross-references and tooltips included. Non-printed text:
   `strip_hidden` also removes the argument of an empty macro (`\newcommand{\comment}[1]{}`). LaTeXML is launched in the document's folder
@@ -875,7 +883,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   rewritten). latexmk remembers that a `.bib` was missing and no longer reruns BibTeX: after a
   missing `.bib`, its state (`.fdb_latexmk`) is erased. Statements that have a `\label` have an identifier derived from
   it, the others from their type and their text (`stable_ids`, also on re-analysis: `stableIds` in
-  structure.json). The `.aux` files of the compilation give the printed numbers and the exact anchors of the `\label`s
+  structure.json). The `.aux` files of the compilation (the main one and those it `\@input`s: the build folder keeps those of
+  renamed files) give the printed numbers and the exact anchors of the `\label`s
   (`apply_aux`: statements, equations; `cite.<clé>` for the bibliography, also read from a `.bbl` of biblatex or
   of amsrefs); a `\label` inside a list item of a statement (`itemLabels` in structure.json, `texstructure`) is skipped
   by `apply_aux`: the statement keeps its own number, not the one of the inner `\item\label` (bug of 1.13.3, structure
@@ -910,9 +919,14 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   after pdflatex alone or once the temporary folder is emptied, so this only adds files); `INFRA` extensions (classes,
   styles, BibTeX/biblatex/index styles: TeX finds them without a name in the source); the `.bbl` of a source file.
   Over-inclusion is preferred (a word given to a command may match a file name). `scan` classifies the source (verbatim, math,
-  boxes/floats, lists, comments): comment blocks go before `\begin` of a statement or proof; the `todonotes` margin
+  boxes/floats, lists, comments; code environments that the project or its local packages declare, such as
+  `\lstnewenvironment` or `\newminted`, count as verbatim, `declared_verbatim`): comment blocks go before `\begin` of a statement or proof; the `todonotes` margin
   note (`\arxivreadertodo`, guarded by `\ifmmode\else\ifinner\else`) is never put inside verbatim, boxes, floats or
-  math (the comment stays). Quotes (highlights) are found by their letters in the expanded text (`texsource.expand_with_origins`,
+  math (the comment stays). Beamer talks get comments only, with a warning: frame bodies are inner mode, so no margin
+  note would show. Arguments that TeX takes as they are (`LITERAL`: `\url`, the address of `\href`, `\path`,
+  `\mintinline`, `\lstinline`, `\Verb`) are skipped, so that `%20` is not read as a comment; a `[` left open inside an
+  environment (half-open interval) is forgotten at its `\end`, and a section title closes any miscounted `{` or `[`; a
+  margin note that climbs more than `FAR_CLIMB` lines is reported as approximate. Quotes (highlights) are found by their letters in the expanded text (`texsource.expand_with_origins`,
   `quote_variants`, `tex_letters`); the author's macros are expanded (`user_macros`, up to `MACRO_DEPTH` levels,
   `MACRO_LETTERS` letters each), so a quote cut by a macro that prints a lot or is too deeply nested is not found: it goes, approximately, to the
   first statement or section of its page (`_page_start`), otherwise to the header block. Boxes and pinned notes are placed with SyncTeX (`synctex.py`, approximate): `Plan` compares the

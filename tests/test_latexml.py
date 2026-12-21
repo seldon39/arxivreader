@@ -52,6 +52,13 @@ class Latexml(unittest.TestCase):
         self.assertNotIn("addplot3", out)
         self.assertIn("pgfplots", out)
 
+    def test_commented_out_picture_takes_no_text_with_it(self):
+        head = "% old: \\begin{tikzpicture}[scale=2]\n\\section{Kept}\n\\begin{verbatim}\\begin{tikzpicture}\\end{verbatim}\n"
+        text = head + "\\begin{tikzpicture}\\addplot{x};\\end{tikzpicture}\nafter\n"
+        out = latexml._without_plots(text)
+        self.assertTrue(out.startswith(head + "\\fbox{"), out)
+        self.assertTrue(out.endswith("}\nafter\n") and "addplot" not in out, out)
+
     def test_extract_skips_paths_outside(self):
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode="w:gz") as archive:

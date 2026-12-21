@@ -393,6 +393,18 @@ class TexFile(unittest.TestCase):
         self.assertEqual(nodes["Proposition 2.7"]["anchors"][0], "theorem.2.7")
         self.assertEqual(structure["equations"]["eq:x"], {"label": "(2.1)", "owner": structure["labels"]["prop:b"], "anchors": ["equation.2.1"]})
 
+    def test_stale_aux_of_a_renamed_file_ignored(self):
+        out = self.tmp / "out"
+        (out / "parts").mkdir(parents=True)
+        files = {"main.aux": "\\relax\n\\@input{parts/new.aux}\n\\newlabel{end}{{3}{2}{}{section.3}{}}\n",
+                 "parts/new.aux": "\\newlabel{lem:a}{{2.1}{1}{}{theorem.2.1}{}}\n",
+                 "results.aux": "\\newlabel{lem:a}{{1.1}{1}{}{theorem.1.1}{}}\n"}  # fichier renommé depuis
+        for name, text in files.items():
+            (out / name).write_text(text, encoding="utf-8", newline="\n")
+        labels = texfile.aux_labels(out, "main")
+        self.assertEqual(labels, {"lem:a": ("2.1", "theorem.2.1"), "end": ("3", "section.3")})
+        self.assertIn("lem:a", texfile.aux_labels(out, "absent"))  # sans le .aux principal : tous, comme avant
+
     def test_aux_item_labels_do_not_renumber_the_statement(self):
         r"""\label d'un \item dans un énoncé (« (2) » de la liste) : jamais le numéro de l'énoncé."""
         source = r"""\documentclass{amsart}\newtheorem{thm}{Theorem}[section]

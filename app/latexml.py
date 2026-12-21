@@ -318,7 +318,7 @@ def _source(paper, work):
         # resté dans le dossier (autre style, amsrefs…) passerait avant lui. Images, paquets et .bib du dossier par
         # --path ; .bib choisis à la main : dossier de travail de la compilation. Rien n'est écrit chez l'utilisateur.
         build = texfile.build_dir(paper["id"])
-        labels = texfile.aux_labels(build)
+        labels = texfile.aux_labels(build, main.stem)
         copy = work / "source"
         for name in texfile.read_project(main):
             target = copy / name
@@ -626,7 +626,11 @@ def _figure_refs(text, labels):
 def _without_plots(text):
     note = "Figure omise dans la version HTML (pgfplots) : voir le PDF." if db.get_settings().get("language") == "fr" \
         else "Figure omitted in the HTML version (pgfplots): see the PDF."
-    return TIKZPICTURE.sub(lambda m: f"\\fbox{{{note}}}" if PGFPLOTS.search(m.group(0)) else m.group(0), text)
+    # cherchés hors commentaires et code affiché : un « % \\begin{tikzpicture} » ne prend pas le texte qui suit
+    for figure in reversed(list(TIKZPICTURE.finditer(_masked(text)))):
+        if PGFPLOTS.search(figure.group(0)):
+            text = text[:figure.start()] + f"\\fbox{{{note}}}" + text[figure.end():]
+    return text
 
 
 def _simple_macros(pid):

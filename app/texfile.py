@@ -324,18 +324,28 @@ def _log_report(log):
 
 # ---------- Ce que LaTeX a écrit (.aux) : numéros imprimés, ancres ----------
 
-NEWLABEL = re.compile(r"\\newlabel\{([^}@]*)\}\{\{")
+AUX_ENTRY = re.compile(r"\\@input\{([^{}]+)\}|\\newlabel\{([^}@]*)\}\{\{")
 
 
-def aux_labels(out):
-    """{clé de \\label: (numéro imprimé, ancre de hyperref ou None)} d'après les .aux de la compilation."""
-    labels = {}
-    for path in sorted(out.rglob("*.aux"))[:500]:
+def aux_labels(out, stem=None):
+    """{clé de \\label: (numéro imprimé, ancre de hyperref ou None)} d'après les .aux de la compilation : celui du
+    fichier principal `stem` et ceux qu'il charge (le dossier de travail garde ceux de fichiers renommés ou retirés
+    depuis) ; tous s'il manque."""
+    labels, seen = {}, set()
+
+    def read(path):
+        if path in seen or len(seen) >= 500:
+            return
+        seen.add(path)
         try:
             text = path.read_bytes().decode("utf-8", errors="replace")
         except OSError:
-            continue
-        for match in NEWLABEL.finditer(text):
+            return
+        for match in AUX_ENTRY.finditer(text):
+            if match.group(1) is not None:  # \\include : son .aux, lu à cette place
+                if ".." not in match.group(1) and not os.path.isabs(match.group(1)):
+                    read(out / match.group(1))
+                continue
             values, pos = [], match.end() - 1
             for _ in range(5):  # {numéro}{page}{titre}{ancre}{}
                 group = texstructure._group(text, pos, "{")
@@ -345,15 +355,19 @@ def aux_labels(out):
                 pos = group[1]
             if values:
                 number = texstructure.plain(values[0]).strip()
-                labels[match.group(1)] = (number, values[3].strip() if len(values) > 3 and values[3].strip() else None)
+                labels[match.group(2)] = (number, values[3].strip() if len(values) > 3 and values[3].strip() else None)
+
+    main = out / f"{stem}.aux" if stem else None
+    for path in [main] if main and main.is_file() else sorted(out.rglob("*.aux"))[:500]:
+        read(path)
     return labels
 
 
-def apply_aux(structure, out):
+def apply_aux(structure, out, stem=None):
     """Numéros que LaTeX a imprimés pour les énoncés et équations qui ont un \\label (la numérotation simulée peut se
     tromper : compteurs maison, macros de classe), ancres exactes pour leur page ; ancres « cite.<clé> » des entrées
     de la bibliographie."""
-    labels = aux_labels(out)
+    labels = aux_labels(out, stem)
     nodes = {n["id"]: n for n in structure.get("nodes", [])}
     items = set(structure.get("itemLabels", []))
     for key, owner in structure.get("labels", {}).items():
@@ -703,7 +717,7 @@ def _build(pid, settings):
     bbl = next((p.read_text(encoding="utf-8", errors="replace") for p in (out / f"{main.stem}.bbl", root / f"{main.stem}.bbl")
                 if p.is_file()), "")  # BibTeX ou biblatex (Biber)
     structure, source = texstructure.from_files(files, main.name, bbl)
-    apply_aux(structure, out)
+    apply_aux(structure, out, main.stem)
     texstructure.locate_pages(structure, pdf)
     stable_ids(structure)
     structure["source"] = "tex"

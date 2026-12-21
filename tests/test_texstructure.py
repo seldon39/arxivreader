@@ -73,6 +73,113 @@ class TexStructure(unittest.TestCase):
         self.assertEqual(self.structure["labels"]["lem:two"], self.nodes["Lemma 1.4"]["id"])
 
 
+class SharedEquationCounter(unittest.TestCase):
+    """Numéros attendus : ceux que pdflatex imprime pour ce même texte."""
+
+    SOURCE = r"""\documentclass{article}
+\usepackage{amsmath,amsthm,appendix}
+\numberwithin{equation}{section}
+\newtheorem{theorem}[equation]{Theorem}
+\begin{document}
+\section{A}
+\begin{align} a \\ b \nonumber \\ c \\ \end{align}
+\begin{theorem}x\end{theorem}
+\begin{gather} a \\ b \\ \end{gather}
+\begin{theorem}x\end{theorem}
+\begin{eqnarray} a \\ b \\ \end{eqnarray}
+\begin{theorem}x\end{theorem}
+\begin{alignat}{1} a \\ b \\ \end{alignat}
+\begin{theorem}x\end{theorem}
+\begin{flalign} a \\ b \\ \end{flalign}
+\begin{theorem}x\end{theorem}
+\begin{multline} a \\ b \end{multline}
+\begin{theorem}x\end{theorem}
+\begin{equation} a \tag{x} \end{equation}
+\begin{theorem}x\end{theorem}
+\begin{subequations}\begin{align} a \\ b \end{align}\end{subequations}
+\begin{theorem}x\end{theorem}
+\begin{align} \begin{split} a \\ b \end{split} \\ \begin{aligned} c \\ d \end{aligned} \end{align}
+\begin{theorem}x\end{theorem}
+\begin{align} a \\[2pt] b \\* c \\ \intertext{x} d \end{align}
+\begin{theorem}x\end{theorem}
+\begin{align*} a \\ b \end{align*}
+\begin{theorem}x\end{theorem}
+\begin{appendices}
+\section{B}
+\begin{theorem}x\end{theorem}
+\end{appendices}
+\section{C}
+\begin{theorem}x\end{theorem}
+\end{document}
+"""
+
+    def test_equations_advance_the_shared_counter(self):
+        structure = extract(self.SOURCE)
+        self.assertEqual([n["label"].split()[1] for n in structure["nodes"]],
+                         ["1.4", "1.8", "1.12", "1.16", "1.20", "1.22", "1.23", "1.25", "1.28", "1.33", "1.34", "A.1", "2.1"])
+        self.assertEqual(structure["nodes"][0]["anchors"][0], "equation.1.4")
+        self.assertEqual([s["title"] for s in structure["toc"]], ["1. A", "A. B", "2. C"])
+
+    def test_equations_apart_are_not_counted(self):
+        structure = extract(self.SOURCE.replace("[equation]{Theorem}", "{Theorem}[section]"))
+        self.assertEqual(structure["nodes"][-3]["label"], "Theorem 1.11")
+
+
+class Shorthands(unittest.TestCase):
+    SOURCE = r"""\documentclass{amsart}
+\usepackage{amsmath}
+\newtheorem{thm}{Theorem}
+\newtheorem{lem}[thm]{Lemma}
+\newcommand{\bthm}{\begin{thm}}
+\newcommand\ethm{\end{thm}}
+\def\blem{\begin{lem}[Key]}
+\def\elem{\end{lem}}
+\newcommand{\bpf}{\begin{proof}}
+\newcommand{\epf}{\end{proof}}
+\newcommand{\odd}{\begin{thm}}
+\renewcommand{\odd}{odd}
+\newcommand{\framed}[1]{\begin{thm}#1\end{thm}}
+\begin{document}
+\blem\label{lem:a} First. \elem
+\bthm[Main]\label{thm:b} Second, \odd{} and x\\bthm. \ethm
+\bpf By Lemma~\ref{lem:a}. \epf
+\end{document}
+"""
+
+    def test_statements_opened_by_shorthands(self):
+        positions = {}
+        structure = extract(self.SOURCE, positions=positions)
+        self.assertEqual(structure, extract(self.SOURCE))
+        first, second = structure["nodes"]
+        self.assertEqual((first["label"], first["name"], second["label"], second["name"]),
+                         ("Lemma 1", "Key", "Theorem 2", "Main"))
+        self.assertEqual((second["uses"], len(second["proofs"])), ([first["id"]], 1))
+        self.assertEqual(structure["labels"], {"lem:a": first["id"], "thm:b": second["id"]})
+        start, end = positions["nodes"][second["id"]]  # places dans le texte d'origine (copie annotée)
+        self.assertTrue(self.SOURCE[start:end].startswith(r"\bthm[Main]") and self.SOURCE[start:end].endswith(r"\ethm"))
+        start, end = positions["proofs"][second["proofs"][0]]
+        self.assertEqual(self.SOURCE[start:end], r"\bpf By Lemma~\ref{lem:a}. \epf")
+
+    def test_ids_of_the_other_statements_unchanged(self):
+        """Une nouvelle analyse ne déplace pas les notes des articles arXiv (identifiants selon le rang)."""
+        source = r"""\newtheorem{thm}{Theorem}
+\def\bthm{\begin{thm}}\def\ethm{\end{thm}}\def\bpf{\begin{proof}}\def\epf{\end{proof}}
+\begin{document}\bthm a\ethm \bpf b\epf \begin{thm}c\end{thm}\begin{proof}d\end{proof}\end{document}"""
+        structure = extract(source)
+        self.assertEqual([n["id"] for n in structure["nodes"]], ["tex-thm-s1", "tex-thm-1"])
+        self.assertEqual([p["id"] for p in structure["proofBlocks"]], ["tex-proof-s1", "tex-proof-1"])
+
+    def test_equation_shorthands_count_without_rewriting_statements(self):
+        structure = extract(r"""\newtheorem{thm}[equation]{Theorem}\def\be{\begin{equation}}\def\ee{\end{equation}}
+\def\bal{\begin{align}}\def\eal{\end{align}}\def\bse{\begin{subequations}}\def\ese{\end{subequations}}\def\nn{\nonumber}
+\begin{document}\be a \ee\be b\nn \ee\bal c\nn \\ d\eal
+\bse\begin{align}e\\f\end{align}\ese
+\begin{thm}x \be y \ee\end{thm}\begin{thm}z\end{thm}\end{document}""")
+        first, second = structure["nodes"]
+        self.assertEqual((first["label"], second["label"]), ("Theorem 4", "Theorem 6"))
+        self.assertEqual(first["tex"], r"x \be y \ee")  # identifiant sans \label tiré du texte : inchangé
+
+
 class ClassTheorems(unittest.TestCase):
     """Énoncés que la classe déclare elle-même (svjour3, siamart…), employés sans \\newtheorem dans la source."""
 

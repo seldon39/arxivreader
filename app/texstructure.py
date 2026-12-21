@@ -24,8 +24,12 @@ from .structure import (defines_macro, ANNOUNCES_PROOF_BELOW, IMPLICIT_REF, JUST
 from .texsource import _expand, _read_archive, choose_main
 
 SECTIONS = {"part": 0, "chapter": 0, "section": 1, "subsection": 2, "subsubsection": 3}
-EQUATION_ENVS = {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat", "split", "dmath",
-                 "subequations"}
+EQUATION_ENVS = {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat", "xalignat", "split",
+                 "dmath", "subequations"}
+# formules qui prennent un numéro (formes non étoilées) : un seul, ou un par ligne
+ONE_NUMBER = {"equation", "multline", "dmath"}
+NUMBER_PER_ROW = {"align", "gather", "alignat", "xalignat", "flalign", "eqnarray"}
+_ROW_TOKEN = re.compile(r"\\\\|\\(begin|end)(?![A-Za-z])|\\(?:nonumber|notag|tag)(?![A-Za-z])|\\.|[{}]", re.S)
 # listes d'un énoncé (« \begin{enumerate} \item\label{One} … ») : leurs \label désignent un point, pas l'énoncé
 ITEM_LISTS = re.compile(r"\\(begin|end)\s*\{(?:enumerate|itemize|description|compactenum|compactitem|compactdesc|"
                         r"asparaenum|asparaitem|inparaenum|inparaitem|list|trivlist)\*?\}")
@@ -102,6 +106,24 @@ def plain(text):
 
 CLASS_THEOREMS = ("theorem", "lemma", "proposition", "corollary", "definition", "remark", "conjecture", "claim", "example",
                   "question", "problem", "fact", "observation", "notation", "assumption")
+
+
+def _equation_numbers(content, rows):
+    """Numéros que prend une formule numérotée ; `rows` : un par ligne (la dernière compte même vide, comme LaTeX),
+    sans les lignes des environnements ou accolades intérieurs (split, cases…) ; aucun avec \\nonumber ou \\tag."""
+    count, depth, silent = 0, 0, False
+    for found in _ROW_TOKEN.finditer(content):
+        token = found.group()
+        if token == "{" or found.group(1) == "begin":
+            depth += 1
+        elif token == "}" or found.group(1) == "end":
+            depth -= 1
+        elif token == "\\\\":
+            if rows and depth == 0:
+                count, silent = count + (not silent), False
+        elif token in ("\\nonumber", "\\notag", "\\tag"):
+            silent = True
+    return count + (not silent)
 
 
 def declarations(text):
@@ -203,6 +225,10 @@ class Shifts:
         out, _, source, _, copied = self._piece(max(0, pos))
         return source + (pos - out if copied else 0)
 
+    def replaced(self, pos):
+        """La position est-elle dans un morceau remplacé ?"""
+        return 0 <= pos < self.size and not self._piece(pos)[4]
+
     def end(self, pos):
         if not self.pieces or pos <= 0:
             return 0
@@ -267,6 +293,47 @@ def normalize_proofs(body, envs, shifts=None):
         # « \begin{proof}[titre] » à la place du titre, le texte gardé, « \end{proof} » ajouté après
         edits += [(match.start(), rest, f"\\begin{{proof}}[{title}]"), (stop, stop, "\\end{proof}")]
         pos = stop
+    return _edit(body, edits, shifts)
+
+
+# ---------- Raccourcis de l'auteur ----------
+
+_ANY_DEFINITION = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|(?:New|Renew|Provide|Declare)DocumentCommand"
+                             r"|[gex]?def|let)(?![A-Za-z])\*?\s*\{?\s*\\([A-Za-z]+)\s*\}?\s*")
+_OPENS = re.compile(r"\s*\\(begin|end)\s*\{\s*([^{}\s]+)\s*\}\s*(\[[^\[\]]*\])?\s*")
+
+
+_NAMING = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|[gex]?def|let)\*?\s*\{?\s*$")  # nom défini
+
+
+def shorthands(text, envs):
+    """{nom: texte} des macros sans argument dont le corps est exactement le \\begin (avec son […]) ou le \\end d'un
+    énoncé, d'une preuve ou d'une formule (\\newcommand{\\bthm}{\\begin{thm}}), ou \\nonumber ; une macro définie aussi
+    autrement est laissée."""
+    found = {}
+    for match in _ANY_DEFINITION.finditer(text):
+        body = _group(text, match.end(), "{") if text[match.end():match.end() + 1] == "{" else None
+        value = None
+        if body and body[0].strip() in (r"\nonumber", r"\notag"):
+            value = body[0].strip()
+        elif body and (opened := _OPENS.fullmatch(body[0])):
+            kind, env, optional = opened.groups()
+            base = env.rstrip("*")
+            if (env in envs or base in PROOF_ENVS or base in EQUATION_ENVS) and not (kind == "end" and optional):
+                value = f"\\{kind}{{{env}}}{optional or ''}"
+        found.setdefault(match.group(1), set()).add(value)
+    return {name: next(iter(values)) for name, values in found.items() if len(values) == 1 and None not in values}
+
+
+def expand_shorthands(body, names, shifts=None):
+    """`body` où les emplois des raccourcis `names` ({nom: texte}, voir shorthands) sont développés, leurs définitions
+    gardées."""
+    if not names:
+        return body
+    edits = []
+    for match in re.finditer(r"\\\\|\\(" + "|".join(names) + r")(?![A-Za-z@])", body):
+        if match.group(1) and not _NAMING.search(body, max(0, match.start() - 40), match.start()):
+            edits.append((match.start(), match.end(), names[match.group(1)]))
     return _edit(body, edits, shifts)
 
 
@@ -1232,8 +1299,32 @@ def extract(text, bbl="", positions=None):
     body = text[begin + len("\\begin{document}"):] if begin >= 0 else text
     end = body.find("\\end{document}")
     body = body[:end] if end >= 0 else body
-    rewritten = [] if positions is not None else None
+    # raccourcis d'énoncés et de preuves développés ; ceux des formules seulement comptés (numéros) : le texte des
+    # énoncés, dont vient leur identifiant sans \\label (texfile.stable_ids), reste celui d'avant
+    expanded, opening, closing, quiet = {}, {}, {}, []
+    for name, value in shorthands(text, envs).items():
+        found = _OPENS.fullmatch(value)
+        if not found:
+            quiet.append(name)
+        elif found.group(2).rstrip("*") in EQUATION_ENVS:
+            (opening if found.group(1) == "begin" else closing)[name] = found.group(2)
+        else:
+            expanded[name] = value
+    expansion, rewritten = [], []
+    body = expand_shorthands(body, expanded, expansion)
     body = normalize_proofs(body, envs, rewritten)
+
+    # ouverts par un raccourci : identifiants à part (« tex-thm-s1 »), les rangs des autres, où tiennent les notes des
+    # articles arXiv, restent ceux d'avant
+    from_shorthand = {"thm": 0, "proof": 0}
+
+    def new_id(kind, found, pos):
+        for shift in reversed(rewritten):
+            pos = shift.start(pos)
+        if expansion and expansion[0].replaced(pos):
+            from_shorthand[kind] += 1
+            return f"tex-{kind}-s{from_shorthand[kind]}"
+        return f"tex-{kind}-{found - from_shorthand[kind] + 1}"
     section_starts = {}      # section → position de sa commande dans le texte
 
     toc, nodes, order, proofs = [], {}, [], {}
@@ -1261,14 +1352,23 @@ def extract(text, bbl="", positions=None):
     def in_chapter(value):
         return f"{chapter()}.{value}" if book else value
 
+    # compteur des équations partagé avec des énoncés (\newtheorem{theorem}[equation]) : les équations l'avancent
+    shared_equations = any(e["counter"] == "equation" for e in envs.values())
+    if shared_equations and book:
+        within.setdefault("equation", "chapter")
+    before_appendices = None  # (appendix, numéro) d'avant \begin{appendices}, rendu à son \end
+
     printed = {}  # dernier numéro imprimé de chaque compteur d'énoncés (« Claim 1.2.1 » numéroté dans le théorème 1.2)
 
-    def number(env):
-        counter = envs[env]["counter"]
+    def step(counter):
         counters[counter] = counters.get(counter, 0) + 1
         for child, inside in within.items():  # compteurs numérotés dans celui-ci : repartent de zéro
             if envs.get(inside, {}).get("counter", inside) == counter:
                 counters[envs.get(child, {}).get("counter", child)] = 0
+
+    def number(env):
+        counter = envs[env]["counter"]
+        step(counter)
         level = within.get(counter) or within.get(env)
         value = _format(counters[counter], formats.get(counter) or formats.get(env))
         section = in_chapter(str(sections[1]) if book or not appendix else _letter(sections[1]))
@@ -1283,6 +1383,27 @@ def extract(text, bbl="", positions=None):
             value = f"{chapter()}.{value}"
         printed[counter] = value
         return counter, value
+
+    grouped_until = 0  # fin du « subequations » en cours : un seul numéro, pris par lui
+
+    def count_equations(env, start):
+        """Compteur partagé avancé pour la formule `env` (sans étoile) dont le contenu commence en `start`."""
+        nonlocal grouped_until
+        if not shared_equations or start < grouped_until or env not in ONE_NUMBER | NUMBER_PER_ROW | {"subequations"}:
+            return
+        ends = [r"end\s*\{\s*%s\s*\}" % env] + [name + r"(?![A-Za-z])" for name, other in closing.items() if other == env]
+        close = re.compile(r"\\(?:" + "|".join(ends) + ")").search(body, start)
+        if not close:
+            return
+        if env == "subequations":
+            grouped_until = close.start()
+            step("equation")
+            return
+        content = body[start:close.start()]
+        for name in quiet:  # \\newcommand{\\nn}{\\nonumber}
+            content = re.sub(r"\\%s(?![A-Za-z])" % name, r"\\nonumber ", content)
+        for _ in range(_equation_numbers(content, env in NUMBER_PER_ROW)):
+            step("equation")
 
     def current_section():
         for level in (3, 2, 1, 0):
@@ -1304,6 +1425,10 @@ def extract(text, bbl="", positions=None):
     for match in TOKEN.finditer(body):
         command, star = match.group(1), match.group(2)
         pos = match.end()
+        if command in opening:
+            if not _NAMING.search(body, max(0, match.start() - 40), match.start()):
+                count_equations(opening[command], pos)
+            continue
         if command in SECTIONS:
             # \renewcommand\section{…} dans le corps d'un article : une définition, pas une section (ai._section_span compte
             # de même). Un livre n'est pas concerné : ses chapitres gardent leurs numéros, et ai.TEX_CHAPTER compte tout
@@ -1363,11 +1488,19 @@ def extract(text, bbl="", positions=None):
                 continue
             name, after = group[0].strip(), group[1]
             base = name.rstrip("*")
+            if name == "appendices":  # paquet appendix : comme \appendix, la numérotation reprise après
+                level = 0 if book else 1
+                if command == "begin":
+                    before_appendices = (appendix, sections[level])
+                    appendix, sections[level] = True, 0
+                elif before_appendices:
+                    (appendix, sections[level]), before_appendices = before_appendices, None
+                continue
             if command == "begin":
                 if name in envs:
                     optional = _group(body, after, "[")
                     start = optional[1] if optional else after
-                    node_id = f"tex-thm-{len(order) + 1}"
+                    node_id = new_id("thm", len(order), match.start())
                     counter, value = number(name) if envs[name]["numbered"] else (None, "")
                     label = f"{envs[name]['name']} {value}".strip()
                     inside_proof = next((f for f in reversed(stack) if f["type"] == "proof"), None)
@@ -1392,7 +1525,7 @@ def extract(text, bbl="", positions=None):
                 elif base == "proof" or name == "proof*":
                     optional = _group(body, after, "[")
                     start = optional[1] if optional else after
-                    proof_id = f"tex-proof-{len(proofs) + 1}"
+                    proof_id = new_id("proof", len(proofs), match.start())
                     keys = [k.strip() for m in re.finditer(r"\\(?:ref|cref|Cref|autoref)\*?\{([^}]*)\}", optional[0] if optional else "")
                             for k in m.group(1).split(",")]
                     target = None
@@ -1413,6 +1546,7 @@ def extract(text, bbl="", positions=None):
                     proofs[proof_id]["span"] = [match.start(), len(body)]
                     stack.append({"type": "proof", "id": proof_id, "start": start})
                 elif base in EQUATION_ENVS:
+                    count_equations(name, after)  # formes étoilées : sans numéro
                     stack.append({"type": "equation", "id": None, "start": after})
             else:
                 for index in range(len(stack) - 1, -1, -1):
@@ -1533,6 +1667,7 @@ def extract(text, bbl="", positions=None):
 
     equations = {key: {"label": "", "owner": found[1]} for key, found in labels.items() if found[0] == "equation"}
     preamble = text[:begin] if begin >= 0 else ""
+    rewritten = expansion + rewritten
     if positions is not None:
         offset = begin + len("\\begin{document}") if begin >= 0 else 0
 

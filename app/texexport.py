@@ -69,6 +69,11 @@ LARGE_FILES, LARGE_BYTES = 300, 50_000_000  # au-delà : avertissement (copie à
 VERBATIM = {"verbatim", "verbatim*", "Verbatim", "Verbatim*", "BVerbatim", "LVerbatim", "spverbatim", "lstlisting",
             "minted", "comment", "alltt", "filecontents", "filecontents*", "luacode", "luacode*", "tcblisting",
             "sageblock", "sagesilent", "pycode"}
+# environnements de code que le projet déclare lui-même : verbatim aussi (declared_verbatim)
+DECLARED_VERBATIM = re.compile(r"\\(?:lstnewenvironment|(?:Define|Custom|Recustom)VerbatimEnvironment|(?:re)?newverbatim\*?"
+                               r"|(?:re)?newtcblisting|(?:New|Renew|Declare|Provide)TCBListing)\s*(?:\[[^\]]*\]\s*)?"
+                               r"\{\s*([^{}\s]+)\s*\}")
+MINTED = re.compile(r"\\newminted\s*(?:\[\s*([^\]\s]+)\s*\]\s*)?\{\s*([^{}\s]+)\s*\}")  # [nom]{langage} : « langagecode »
 MATH = {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat", "xalignat", "xxalignat",
         "displaymath", "math", "split", "dmath", "dgroup", "IEEEeqnarray"}
 BOXES = {"figure", "table", "wrapfigure", "wraptable", "sidewaysfigure", "sidewaystable", "subfigure", "subtable",
@@ -146,6 +151,7 @@ WORDS = {
                     "noPositions": "La source n'a pas pu être analysée avec ses positions : les notes sont en tête du fichier principal.",
                     "noDocument": "\\begin{document} introuvable : pas de notes en marge, seulement des commentaires.",
                     "sharedLine": "\\documentclass et \\begin{document} sont sur la même ligne : pas de notes en marge, seulement des commentaires.",
+                    "beamer": "Présentation beamer : les notes en marge ne s'afficheraient pas sur les diapositives, seulement des commentaires (le PDF ne change pas).",
                     "large": "La copie du projet « {folder} » est volumineuse ({files} fichiers utilisés par l'article, {size} Mo) : vérifiez son contenu avant de la partager."}},
     "en": {"proof": "Proof of {label}", "highlight": "Highlighted passage, page {page}", "htmlHighlight": "Highlighted passage",
            "zone": "Region of page {page}", "pin": "Pinned note, page {page}", "htmlNote": "Note",
@@ -209,6 +215,7 @@ WORDS = {
                     "noPositions": "The source could not be analysed with its positions: the notes are at the top of the main file.",
                     "noDocument": "\\begin{document} not found: no margin notes, comments only.",
                     "sharedLine": "\\documentclass and \\begin{document} are on the same line: no margin notes, comments only.",
+                    "beamer": "Beamer presentation: margin notes would not show on the slides, comments only (the PDF does not change).",
                     "large": "The copy of the project \"{folder}\" is large ({files} files used by the paper, {size} MB): check its content before sharing it."}},
 }
 ERRORS = {"fr": {"main": "Fichier principal introuvable : {path}",
@@ -260,7 +267,7 @@ class Lines:
 
 # ---------- Où une ligne peut être ajoutée (source d'origine, commentaires compris) ----------
 
-SCAN = re.compile(r"%|\\verb(?![A-Za-z])\*?|\\lstinline(?![A-Za-z])|\\begin\s*\{([^{}]*)\}|\\end\s*\{([^{}]*)\}|\\\[|\\\]|\\\(|\\\)|\$\$|\$"
+SCAN = re.compile(r"%|\\verb(?![A-Za-z])\*?|\\begin\s*\{([^{}]*)\}|\\end\s*\{([^{}]*)\}|\\\[|\\\]|\\\(|\\\)|\$\$|\$"
                   r"|\\([A-Za-z@]+)|\\.|[{}\[\]]", re.S)
 # définition d'une macro : son nom n'est pas un emploi
 DEFINING = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|[egx]?def|let)\*?\s*\{?\s*$")
@@ -268,6 +275,11 @@ DEFINING = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|[egx
 IN_DEFINITION = re.compile(r"\\(?:(?:re|provide)?newcommand|DeclareRobustCommand|[egx]?def)\*?\s*\{?\s*\\[A-Za-z@]+\s*\}?\s*"
                            r"(?:\[[^\]]*\]\s*)*(?:#\d\s*)*\{[^{}]*$")
 LIST_ITEMS = {"item", "bibitem"}
+# commandes dont un argument est pris tel quel (% $ { } [ sans effet) : \url{…%20…}, \Verb|{|, \mintinline{py}{a % b}
+LITERAL = {"url", "nolinkurl", "path", "href", "lstinline", "mintinline", "Verb"}
+# titre en début de ligne : aucune accolade ni crochet ne reste ouvert jusque-là (filet si l'un a été mal compté)
+SECTION_LINE = re.compile(r"\s*\\(?:part|chapter|section|subsection|subsubsection)\*?\s*[\[{]")
+FAR_CLIMB = 30  # lignes remontées pour une note en marge au-delà desquelles sa place est dite approximative
 # macros de l'auteur qui ouvrent ou ferment un environnement (\newcommand{\be}{\begin{equation}}, \def\ee{\end{equation}})
 ALIAS = re.compile(r"\\(?:(?:(?:re|provide)?newcommand|DeclareRobustCommand)\*?\s*\{?\s*\\([A-Za-z@]+)\s*\}?\s*(?:\[[^\]]*\]\s*){0,2}"
                    r"|[egx]?def\s*\\([A-Za-z@]+)\s*(?:#\d\s*)*)"
@@ -286,17 +298,70 @@ def aliases(text):
     return found
 
 
-def scan(text, body_from_start, macros=None):
+def _group_end(line, pos):
+    """Position après le groupe {…} ou […] ouvert en `pos`, ou -1 s'il ne se ferme pas sur la ligne."""
+    closing, depth = "}" if line[pos] == "{" else "]", 0
+    for found in re.compile(r"\\.|[{}\]]").finditer(line, pos + 1):
+        token = found.group()
+        if token == closing and depth == 0:
+            return found.end()
+        depth += {"{": 1, "}": -1}.get(token, 0)
+    return -1
+
+
+def _literal_end(word, line, pos):
+    """Position après l'argument littéral de \\`word` (LITERAL) qui commence en `pos` ; `pos` s'il n'y en a pas sur la
+    ligne (définition de la commande, \\path de TikZ, adresse coupée sur deux lignes…)."""
+    def skip(at):
+        return len(line) - len(line[at:].lstrip())
+    at = skip(pos)
+    verbatim = word in ("lstinline", "mintinline", "Verb")
+    if verbatim and line[at:at + 1] == "*":  # \\Verb*
+        at = skip(at + 1)
+    if (verbatim or word == "href") and line[at:at + 1] == "[":
+        at = _group_end(line, at)
+        if at < 0:
+            return pos
+        at = skip(at)
+    if word == "mintinline":  # {langage}, puis le code
+        end = _group_end(line, at) if line[at:at + 1] == "{" else -1
+        if end < 0:
+            return pos
+        at = skip(end)
+    char = line[at:at + 1]
+    if char == "{":
+        end = _group_end(line, at)
+        return end if end >= 0 else pos
+    if word == "href" or not char or char.isalnum() or char in "\\}%" or (not verbatim and char not in "|!+=\"/;:"):
+        return pos
+    end = line.find(char, at + 1)
+    return end + 1 if end >= 0 else (len(line) if word == "lstinline" else pos)
+
+
+def declared_verbatim(texts):
+    """Noms des environnements de code déclarés dans ces fichiers (\\lstnewenvironment{python}, \\newminted…)."""
+    found = set()
+    for text in texts:
+        text = _strip_comments(text)
+        found |= set(DECLARED_VERBATIM.findall(text))
+        for name, language in MINTED.findall(text):
+            found |= {name or f"{language}code", f"{name or language + 'code'}*"}
+    return found
+
+
+def scan(text, body_from_start, macros=None, declared=frozenset()):
     """Pour chaque ligne i (et la fin du fichier) : (commentaire possible avant la ligne i, note en marge possible
     avant la ligne i). Commentaire : hors verbatim. Note en marge : de plus dans le corps du document, hors formule,
     flottant, tableau, figure, boîte, hors d'une liste avant son premier \\item, et hors d'un groupe {…} ou d'un
     argument […] d'environnement ouvert. `body_from_start` : le fichier commence dans le corps du document (fichier
-    inclus après \\begin{document}) ; `macros` : macros de l'auteur qui ouvrent ou ferment un environnement (aliases)."""
+    inclus après \\begin{document}) ; `macros` : macros de l'auteur qui ouvrent ou ferment un environnement (aliases) ;
+    `declared` : environnements de code du projet (declared_verbatim)."""
     macros = macros or {}
     lines = Lines(text)
     states = []
     verbatim, envs, braces, brackets = None, [], 0, 0
     lists = []  # listes ouvertes : premier \item vu ?
+    opened = []  # (environnement, crochets ouverts à son \begin) : « [0,1) » en tête de formule ne reste pas ouvert
     display = inline = dollars = False
     body = body_from_start
 
@@ -306,8 +371,10 @@ def scan(text, body_from_start, macros=None):
 
     pending = False  # « \begin{…} » vu : un « [ » qui suit ouvre son argument optionnel
     for index in range(len(lines)):
-        states.append((verbatim is None, safe()))
         line = lines.content(index)
+        if verbatim is None and not envs and SECTION_LINE.match(line):
+            braces = brackets = 0
+        states.append((verbatim is None, safe()))
         pos = 0
         if verbatim is not None:
             found = re.search(r"\\end\s*\{" + re.escape(verbatim) + r"\}", line)
@@ -325,7 +392,7 @@ def scan(text, body_from_start, macros=None):
             pos = match.end()
             if token == "%":
                 break
-            if token.startswith("\\verb") or token == "\\lstinline":
+            if token.startswith("\\verb"):
                 if pos >= len(line):
                     break
                 closing = "}" if line[pos] == "{" else line[pos]
@@ -335,6 +402,9 @@ def scan(text, body_from_start, macros=None):
             begin, finish = match.group(1), match.group(2)
             word = match.group(3)
             if word is not None:
+                if word in LITERAL:
+                    pos = _literal_end(word, line, pos)
+                    continue
                 if word in LIST_ITEMS:
                     if lists:
                         lists[-1] = True
@@ -347,13 +417,14 @@ def scan(text, body_from_start, macros=None):
                 continue
             if begin is not None:  # \begin{…}
                 name = begin.strip()
-                if name in VERBATIM:
+                if name in VERBATIM or name in declared:
                     found = re.search(r"\\end\s*\{" + re.escape(name) + r"\}", line[pos:])
                     if not found:
                         verbatim = name
                         break
                     pos += found.end()
                     continue
+                opened.append((name, brackets))
                 if name == "document":
                     body = True
                 elif name.rstrip("*") in MATH or name.rstrip("*") in BOXES:
@@ -364,6 +435,11 @@ def scan(text, body_from_start, macros=None):
                 continue
             if finish is not None:  # \end{…}
                 name = finish.strip()
+                for at in range(len(opened) - 1, -1, -1):
+                    if opened[at][0] == name:
+                        brackets = opened[at][1]
+                        del opened[at:]
+                        break
                 if name == "document":
                     body = False
                 elif name in envs:
@@ -843,7 +919,8 @@ def long_tex(text, known):
         nonlocal kind
         if kind:
             out.append(f"\\begin{{{kind}}}{LIST_SPACING}")
-            out.extend("\\item " + inline_tex(item, known) for item in items)
+            # {} : un « [ » en tête (« [0,1) », « [ ] ») pris sinon pour l'étiquette de l'\\item
+            out.extend("\\item{} " + inline_tex(item, known) for item in items)
             out.append(f"\\end{{{kind}}}")
             items.clear()
             kind = None
@@ -1392,10 +1469,18 @@ class Plan:
         self.located = _locate(self.files, self.main.name) if self.main.name in self.files else None
         if self.located is None:
             self.warnings.append(self.words["warn"]["noPositions"])
+        styles = package_texts(self.root, [(rel, path) for rel, path, _ in self.copy])
+        self.verbatim = declared_verbatim([*self.files.values(), *styles.values()])
         self.saved = export._structure(pid)
         self.known = Known(_known_words(self.located["text"]) if self.located else set())
         if self.located:  # \eqref : amsmath chargé (ses environnements sont alors disponibles)
             self.known.refs = references(self.saved or {}, self.located["text"], "env:pmatrix" in self.known)
+        # beamer : \\ifinner vrai dans les diapositives, aucune note en marge ne s'y afficherait — commentaires seuls
+        source = self.located["text"] if self.located else _strip_comments(self.files.get(self.main.name, ""))
+        self.beamer = mode == "todo" and bool(re.search(r"\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*beamer\s*\}",
+                                                        source.partition("\\begin{document}")[0]))
+        if self.beamer:
+            self.warnings.append(self.words["warn"]["beamer"])
         self.notes = [n for n in annotations.list_for(pid) if n["kind"] != "proof" and export.has_notes([n])]
         self.lost = {n["uid"] for n in texfile.notes_to_check(pid)}
         self.lost_context = texfile.lost_notes(paper_dir(pid)) if self.lost else {}  # énoncé d'avant la recompilation
@@ -1460,7 +1545,7 @@ class Plan:
         if name not in self.states:
             if not hasattr(self, "macros"):
                 self.macros = aliases("\n".join(_strip_comments(text) for text in self.files.values()))
-            self.states[name] = scan(self.files[name], self.body_start.get(name, False), self.macros)
+            self.states[name] = scan(self.files[name], self.body_start.get(name, False), self.macros, self.verbatim)
         return self.states[name]
 
     # --- positions ---
@@ -1613,7 +1698,7 @@ class Plan:
         """Ligne où mettre la note en marge d'un énoncé : après la ligne du \\begin{…}[…] (et d'un \\label seul sur la
         ligne suivante) ; sur la ligne du \\begin quand l'énoncé tient sur cette ligne."""
         text, lines = self.files[name], self.lines[name]
-        begin = re.compile(r"\\begin\s*\{[^{}]*\}").match(text, offset)
+        begin = re.compile(r"\\(?:begin\s*\{[^{}]*\}|[A-Za-z]+)").match(text, offset)  # ou raccourci (\\bthm)
         pos = begin.end() if begin else offset + 1
         if begin:
             look = re.compile(r"(?:\s|(?<!\\)%[^\r\n]*)*").match(text, pos).end()
@@ -1838,7 +1923,7 @@ class Plan:
                     self._unplace(entry, "position")
                     continue
                 entry["line"] = line
-            if self.mode != "todo" or entry["precision"] not in ("exact", "approx"):
+            if self.mode != "todo" or self.beamer or entry["precision"] not in ("exact", "approx"):
                 entry["todoLine"] = None
                 continue
             if not ((entry.get("note") or "").strip() or entry.get("review")):
@@ -1851,6 +1936,8 @@ class Plan:
                 entry["todoLine"] = None
                 continue
             if not entry.get("statement") and line != entry["line"]:
+                if entry["line"] - line > FAR_CLIMB:
+                    self._place(entry, entry["file"], line, "approx")
                 entry["line"] = line  # note en marge remontée avant la formule, la boîte… : le commentaire avec elle
             entry["todoLine"] = line
             entry["short"] = self._short(entry, self.known)
@@ -2117,7 +2204,7 @@ def _magic_end(lines):
 
 
 def _header(plan, counts, date):
-    words, mode = plan.words, plan.mode
+    words, mode = plan.words, "comments" if plan.beamer else plan.mode
     lines = [f"% {MARK} {words['headTitle'].format(date=date, mode=words['modes'][mode])}",
              "% " + words["headCounts"].format(**{k: counts[k] for k in ("total", "exact", "approx", "unplaced", "header")})]
     lines += [f"% {line}" for line in words["headRemove"]]
@@ -2629,13 +2716,13 @@ def summary(pid, mode, language, layout="wide", endnotes=True):
             "synctex": plan.sync is not None, "files": len(plan.copy), "size": plan.size, "unused": plan.unused,
             "folder": str(plan.root),
             "warnings": plan.warnings,
-            "todoMacro": MACRO if mode == "todo" else None, "mode": mode, "layout": plan.layout,
+            "todoMacro": MACRO if mode == "todo" and not plan.beamer else None, "mode": mode, "layout": plan.layout,
             "endnotes": len(plan.long_entries)}
 
 
 def _readme(plan, counts, date):
     words = plan.words
-    mode = words["modes"][plan.mode]
+    mode = words["modes"]["comments" if plan.beamer else plan.mode]
     lines = [line.format(date=date, name=plan.root.name, mode=mode,
                          counts=words["counts"].format(**{k: counts[k] for k in ("total", "exact", "approx", "unplaced", "header")}))
              for line in words["readme"]]
