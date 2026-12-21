@@ -66,6 +66,52 @@ class LibraryRelevance(unittest.TestCase):
 class FollowedAuthors(unittest.TestCase):
     """Auteurs suivis : un homonyme d'un autre domaine (« Lei Wang » en physique) n'apparaît pas."""
 
+    def setUp(self):
+        from unittest import mock
+        from app import arxiv
+        patch = mock.patch.object(arxiv, "API_PAUSE", 0)  # pas d'attente entre les requêtes simulées
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def _pages(self, page_of):
+        """Recherche « au:Ma » simulée : `page_of(start)` donne les entrées (identifiant, auteur, âge en jours)."""
+        import time
+        from unittest import mock
+        from app import profile
+        day = lambda age: time.strftime("%Y-%m-%d", time.gmtime(time.time() - age * 86400))  # noqa: E731
+        asked = []
+
+        def get(url, params):
+            asked.append((params.get("start", 0), params["max_results"]))
+            atom = "".join(f"<entry><id>http://arxiv.org/abs/{arxiv}v1</id><published>{day(age)}T00:00:00Z</published>"
+                           f"<title>T</title><summary>S</summary><author><name>{name}</name></author>"
+                           '<category term="math.DG"/></entry>' for arxiv, name, age in page_of(*asked[-1]))
+            return mock.Mock(status_code=200, text=f'<feed xmlns="http://www.w3.org/2005/Atom">{atom}</feed>')
+        client = mock.MagicMock()
+        client.__enter__.return_value.get.side_effect = get
+        with mock.patch.object(profile, "list_items", return_value=[{"kind": "author", "label": "Xiaonan Ma"}]), \
+             mock.patch.object(profile.httpx, "Client", return_value=client):
+            papers = profile.followed_author_papers(["math.DG"])
+        return [p["arxiv_id"] for p in papers], asked
+
+    def test_common_surname_is_read_page_by_page(self):
+        """Nom répandu : les homonymes plus récents remplissent la première page, l'auteur suivi est plus loin."""
+        def page_of(start, size):
+            if not start:
+                return [(f"2611.{n:05d}", "Yi Ma", 0) for n in range(size)]
+            return [("2610.00007", "Xiaonan Ma", 2), ("2001.00001", "Yi Ma", 400)]
+        found, asked = self._pages(page_of)
+        self.assertEqual(found, ["2610.00007"])
+        self.assertEqual(len(asked), 2)
+        self.assertEqual(asked[1][0], asked[0][1])  # la page suivante commence après la première
+
+    def test_paging_stops_at_the_window_and_at_the_cap(self):
+        from app import profile
+        _, asked = self._pages(lambda start, size: [(f"2001.{n:05d}", "Yi Ma", 400) for n in range(size)])
+        self.assertEqual(len(asked), 1)  # la page va déjà au-delà de la période
+        _, asked = self._pages(lambda start, size: [(f"2611.{start + n:05d}", "Yi Ma", 0) for n in range(size)])
+        self.assertEqual(len(asked), profile.FOLLOWED_PAGES)
+
     def test_homonym_from_another_field(self):
         import time
         from unittest import mock
