@@ -2351,6 +2351,8 @@ def _code(message):
         return "login"
     if "limit" in lowered and ("usage" in lowered or "rate" in lowered):
         return "limit"
+    if re.search(r"(?:hit|reached) your\b.*\blimit", lowered):  # « You've hit your session limit », « … your Fable limit »
+        return "limit"
     return "other"
 
 

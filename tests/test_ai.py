@@ -220,6 +220,10 @@ class AI(unittest.TestCase):
         self.assertEqual(next(e for e in events if "error" in e)["code"], "login")
         self.assertEqual(events[-1]["exchange"]["status"], "error")
         self.assertEqual(ai._code("Claude Code returned an error result: Not logged in"), "login")
+        for message in ("You've hit your session limit · resets 5pm", "You've hit your limit · resets 3am (Europe/Paris)",
+                        "You've reached your Fable limit"):
+            self.assertEqual(ai._code(message), "limit", message)
+        self.assertEqual(ai._code("The model has reached its context window limit"), "other")
 
     def test_cross_review(self):
         prompts = []
