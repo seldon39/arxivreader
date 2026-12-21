@@ -409,5 +409,21 @@ console.log(JSON.stringify([kept, asked, cancelled]));
                          [["math.DG/0601001"], ["math.DG/0601001", "2102.00002"], ["math.DG/0601001"]])
 
 
+@unittest.skipUnless(shutil.which("node"), "Node absent")
+class LongThread(unittest.TestCase):
+    """rootOf de ai.js : pas de table de tous les échanges pour une question sans parent (redessin d'un long fil)."""
+
+    def test_no_table_for_root_questions(self):
+        script = "\n".join([
+            "class Assistant {", jsfunction.method_source("ai.js", "rootOf"), "}",
+            "let tables = 0;",
+            "class Counted extends Array { map(fn) { tables++; return Array.from(this).map(fn); } }",
+            "const a = new Assistant();",
+            "a.exchanges = Counted.from([{ id: 1, task: 'summary' }, { id: 2, parent_id: 1 }, { id: 3, parent_id: 2 }]);",
+            "const root = a.rootOf(a.exchanges[0]).id, free = tables, followUp = a.rootOf(a.exchanges[2]).id;",
+            "console.log(JSON.stringify([root, free, followUp]));"])
+        self.assertEqual(node(script), [1, 0, 1])
+
+
 if __name__ == "__main__":
     unittest.main()

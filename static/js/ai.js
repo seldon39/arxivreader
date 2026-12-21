@@ -629,6 +629,7 @@ export class Assistant {
   }
 
   rootOf(exchange) {
+    if (!exchange?.parent_id) return exchange;  // le cas courant : sans table de tous les échanges (long fil : lent)
     const byId = new Map(this.exchanges.map((e) => [e.id, e]));
     let root = exchange;
     for (let depth = 0; root?.parent_id && byId.has(root.parent_id) && depth < 50; depth++) root = byId.get(root.parent_id);
