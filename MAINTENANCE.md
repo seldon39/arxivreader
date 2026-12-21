@@ -890,7 +890,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   after pdflatex alone or once the temporary folder is emptied, so this only adds files); `INFRA` extensions (classes,
   styles, BibTeX/biblatex/index styles: TeX finds them without a name in the source); the `.bbl` of a source file.
   Over-inclusion is preferred (a word given to a command may match a file name). `scan` classifies the source (verbatim, math,
-  boxes/floats, lists, comments): comment blocks go before `\begin` of a statement or proof; the `todonotes` margin
+  boxes/floats, lists, comments; code environments that the project or its local packages declare, such as
+  `\lstnewenvironment` or `\newminted`, count as verbatim, `declared_verbatim`): comment blocks go before `\begin` of a statement or proof; the `todonotes` margin
   note (`\arxivreadertodo`, guarded by `\ifmmode\else\ifinner\else`) is never put inside verbatim, boxes, floats or
   math (the comment stays). Arguments that TeX takes as they are (`LITERAL`: `\url`, the address of `\href`, `\path`,
   `\mintinline`, `\lstinline`, `\Verb`) are skipped, so that `%20` is not read as a comment; a `[` left open inside an

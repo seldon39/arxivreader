@@ -69,6 +69,11 @@ LARGE_FILES, LARGE_BYTES = 300, 50_000_000  # au-delà : avertissement (copie à
 VERBATIM = {"verbatim", "verbatim*", "Verbatim", "Verbatim*", "BVerbatim", "LVerbatim", "spverbatim", "lstlisting",
             "minted", "comment", "alltt", "filecontents", "filecontents*", "luacode", "luacode*", "tcblisting",
             "sageblock", "sagesilent", "pycode"}
+# environnements de code que le projet déclare lui-même : verbatim aussi (declared_verbatim)
+DECLARED_VERBATIM = re.compile(r"\\(?:lstnewenvironment|(?:Define|Custom|Recustom)VerbatimEnvironment|(?:re)?newverbatim\*?"
+                               r"|(?:re)?newtcblisting|(?:New|Renew|Declare|Provide)TCBListing)\s*(?:\[[^\]]*\]\s*)?"
+                               r"\{\s*([^{}\s]+)\s*\}")
+MINTED = re.compile(r"\\newminted\s*(?:\[\s*([^\]\s]+)\s*\]\s*)?\{\s*([^{}\s]+)\s*\}")  # [nom]{langage} : « langagecode »
 MATH = {"equation", "align", "gather", "multline", "eqnarray", "flalign", "alignat", "xalignat", "xxalignat",
         "displaymath", "math", "split", "dmath", "dgroup", "IEEEeqnarray"}
 BOXES = {"figure", "table", "wrapfigure", "wraptable", "sidewaysfigure", "sidewaystable", "subfigure", "subtable",
@@ -329,12 +334,24 @@ def _literal_end(word, line, pos):
     return end + 1 if end >= 0 else (len(line) if verbatim else pos)
 
 
-def scan(text, body_from_start, macros=None):
+def declared_verbatim(texts):
+    """Noms des environnements de code déclarés dans ces fichiers (\\lstnewenvironment{python}, \\newminted…)."""
+    found = set()
+    for text in texts:
+        text = _strip_comments(text)
+        found |= set(DECLARED_VERBATIM.findall(text))
+        for name, language in MINTED.findall(text):
+            found |= {name or f"{language}code", f"{name or language + 'code'}*"}
+    return found
+
+
+def scan(text, body_from_start, macros=None, declared=frozenset()):
     """Pour chaque ligne i (et la fin du fichier) : (commentaire possible avant la ligne i, note en marge possible
     avant la ligne i). Commentaire : hors verbatim. Note en marge : de plus dans le corps du document, hors formule,
     flottant, tableau, figure, boîte, hors d'une liste avant son premier \\item, et hors d'un groupe {…} ou d'un
     argument […] d'environnement ouvert. `body_from_start` : le fichier commence dans le corps du document (fichier
-    inclus après \\begin{document}) ; `macros` : macros de l'auteur qui ouvrent ou ferment un environnement (aliases)."""
+    inclus après \\begin{document}) ; `macros` : macros de l'auteur qui ouvrent ou ferment un environnement (aliases) ;
+    `declared` : environnements de code du projet (declared_verbatim)."""
     macros = macros or {}
     lines = Lines(text)
     states = []
@@ -396,7 +413,7 @@ def scan(text, body_from_start, macros=None):
                 continue
             if begin is not None:  # \begin{…}
                 name = begin.strip()
-                if name in VERBATIM:
+                if name in VERBATIM or name in declared:
                     found = re.search(r"\\end\s*\{" + re.escape(name) + r"\}", line[pos:])
                     if not found:
                         verbatim = name
@@ -1447,6 +1464,8 @@ class Plan:
         self.located = _locate(self.files, self.main.name) if self.main.name in self.files else None
         if self.located is None:
             self.warnings.append(self.words["warn"]["noPositions"])
+        styles = package_texts(self.root, [(rel, path) for rel, path, _ in self.copy])
+        self.verbatim = declared_verbatim([*self.files.values(), *styles.values()])
         self.saved = export._structure(pid)
         self.known = Known(_known_words(self.located["text"]) if self.located else set())
         if self.located:  # \eqref : amsmath chargé (ses environnements sont alors disponibles)
@@ -1515,7 +1534,7 @@ class Plan:
         if name not in self.states:
             if not hasattr(self, "macros"):
                 self.macros = aliases("\n".join(_strip_comments(text) for text in self.files.values()))
-            self.states[name] = scan(self.files[name], self.body_start.get(name, False), self.macros)
+            self.states[name] = scan(self.files[name], self.body_start.get(name, False), self.macros, self.verbatim)
         return self.states[name]
 
     # --- positions ---

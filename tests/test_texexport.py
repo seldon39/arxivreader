@@ -989,6 +989,23 @@ class Fixes(Setup):
         self.assertEqual(todo_before(self.annotated("todo", "main.tex"), "After the address"),
                          "Some uniquely placed words in the text.")
 
+    def test_code_environments_of_the_project_are_verbatim(self):
+        declared = texexport.declared_verbatim([
+            "\\lstnewenvironment{python}{}{}\n\\newminted{sage}{}\n\\newminted[shell]{bash}{}\n% \\lstnewenvironment{no}{}{}",
+            "\\DefineVerbatimEnvironment{code}{Verbatim}{}\n\\newtcblisting[auto counter]{box}{}\n\\newverbatim{raw}{}{}{}{}"])
+        self.assertEqual(declared, {"python", "sagecode", "sagecode*", "shell", "shell*", "code", "box", "raw"})
+        (self.project / "local.sty").write_text("\\lstnewenvironment{python}{}{}\n", encoding="utf-8", newline="\n")
+        source = ("\\documentclass{article}\n\\usepackage{listings,local}\n\\begin{document}\nSome words first.\n\n"
+                  "\\begin{python}\ndef zyzzyva(alphabet):\n    return alphabet\n\\end{python}\n\\end{document}\n")
+        (self.project / "main.tex").write_text(source, encoding="utf-8", newline="\n")
+        pid = self.import_without_tex()
+        self.pdf_note(pid, "def zyzzyva(alphabet)", "Rename this function")
+        for mode in ("comments", "todo"):
+            text = self.annotated(mode, "main.tex")
+            self.assertIn("% Rename this function", text)
+            inside = text.split("\\begin{python}\n")[1].split("\\end{python}")[0]
+            self.assertEqual(inside, "def zyzzyva(alphabet):\n    return alphabet\n", mode)
+
     def test_far_climb_said_approximate(self):
         body = "\\begin{figure}\n" + "\n" * texexport.FAR_CLIMB + "words far inside the float\n\\end{figure}\n"
         (self.project / "main.tex").write_text("\\documentclass{article}\n\\begin{document}\n" + body
