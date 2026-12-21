@@ -1,0 +1,23 @@
+MAINTENANCE.md
+  s_a838f9eccd6db6::t_d8d8de7fe35f86 448-451
+app/structure.py
+  s_a838f9eccd6db6::t_7acf3d3e9f69fc 10,42-47,393-400,421-422,567,579,590-592,596-597,981-982,984,986-994
+tests/test_proofs.py
+  s_a838f9eccd6db6::t_e962c87a303028 192-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1a79104ecaa43ce650d47b0abcc7c9db8e9c55ca",
+  "prompts": {},
+  "sessions": {
+    "s_a838f9eccd6db6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1070b467-f101-42d1-856c-2cb1897f9607",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Razvan Apredoaei <92303924+seldon39@users.noreply.github.com>"
+    }
+  }
+}
