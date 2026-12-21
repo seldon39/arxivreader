@@ -1632,7 +1632,9 @@ class OtherVersion(unittest.TestCase):
                                  ("Différences avec la version précédente ?", 1)):
             self.assertEqual(self.asked(question), number, question)
         for question in ("Pourquoi ce lemme ?", "Let v1, v2 be vectors: is the bound sharp?", "Is the version of Sobolev used here standard?",
-                         "What does this theorem change for the heat kernel?", "Is Theorem 2 the latest version of the estimate?"):
+                         "What does this theorem change for the heat kernel?", "Is Theorem 2 the latest version of the estimate?",
+                         "Why is the differential of v1 zero?", "Quelle est la différentielle de v1 ?",
+                         "Is v1 differentiable at zero?"):
             self.assertIsNone(self.asked(question), question)
         self.assertIsNone(self.asked("What changed between versions 1 and 2?", {**self.paper, "arxiv_id": ""}))  # PDF importé
         self.assertIsNone(self.asked("Compare with the previous version", {**self.paper, "version": 1}))

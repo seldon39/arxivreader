@@ -1506,10 +1506,11 @@ def _adapting(paper, question, room, thread=()):
 # ---------- Question sur une autre version de l'article : son texte est joint (téléchargé au besoin) ----------
 
 # « v1 » seul peut être une notation (vecteurs v1, v2) : compté seulement si la question parle aussi de versions
-_VERSION_WORD = re.compile(r"\bversions?\b|\barxiv\b|\b(?:chang|diff[eé]r|compar|modifi|corrig|r[eé]vis|revis|ajout|added|removed|retir|supprim)", re.I)
+# (« différentielle », « differential » n'en parlent pas)
+_VERSION_WORD = re.compile(r"\bversions?\b|\barxiv\b|\b(?:chang|diff[eé]r(?!enti)|compar|modifi|corrig|r[eé]vis|revis|ajout|added|removed|retir|supprim)", re.I)
 _VERSION_SPELLED = re.compile(rf"\bversions?\s+(?:n[°ºo]\.?\s*)?\d+\b|\b(?:{'|'.join(ORDINAL_VERSION)})\s+version\b|\bversion\s+(?:initiale|originale|d'origine|de\s+d[eé]part)\b", re.I)
 _NEWEST = re.compile(r"\b(?:latest|newest|last|new|current|derni[eè]re|nouvelle|actuelle|r[eé]cente)\s+versions?\b|\bversions?\s+(?:la\s+plus\s+r[eé]cente|r[eé]cente)\b", re.I)
-_CHANGES = re.compile(r"\b(?:what(?:'s|\s+is)?\s+new|chang|diff[eé]r|compar|modifi|corrig|corrected|fixed|r[eé]vis|revis|ajout|added|removed|retir|supprim|nouveaut|[eé]volu)", re.I)
+_CHANGES = re.compile(r"\b(?:what(?:'s|\s+is)?\s+new|chang|diff[eé]r(?!enti)|compar|modifi|corrig|corrected|fixed|r[eé]vis|revis|ajout|added|removed|retir|supprim|nouveaut|[eé]volu)", re.I)
 _OTHER_PREVIOUS = re.compile(r"\b(?:previous|earlier|older|old|former|prior|ancienne|pr[eé]c[eé]dente|ant[eé]rieure)\s+versions?\b|\bversions?\s+(?:pr[eé]c[eé]dente|ant[eé]rieure)\b", re.I)
 
 VERSION_PROMPT = """<other_version version="{other}"> holds the text of version {other} of this paper; <paper> is version \
