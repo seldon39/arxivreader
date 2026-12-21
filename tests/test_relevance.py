@@ -3,7 +3,7 @@
 import unittest
 
 from app.profile import _initials_only
-from app.relevance import _robust_z, author_key, cosine_sparse, tfidf_vectors, tokens
+from app.relevance import _robust_z, author_key, cosine_sparse, same_person, tfidf_vectors, tokens
 
 
 class Relevance(unittest.TestCase):
@@ -19,6 +19,15 @@ class Relevance(unittest.TestCase):
         self.assertNotEqual(author_key("Xiaonan Ma"), author_key("Y. Ma"))
         self.assertTrue(_initials_only("X. Ma") and _initials_only("J.-M. Bismut") is not None)
         self.assertFalse(_initials_only("Xiaonan Ma"))
+
+    def test_letters_without_decomposition(self):
+        """ł, ø, ß, đ n'ont pas de décomposition Unicode : transcrites, pas supprimées (« Błocki » → « Bocki »)."""
+        from app.profile import _surname
+        self.assertEqual([_surname(n) for n in ("Zbigniew Błocki", "Sławomir Kołodziej", "Nils Øvrelid", "A. Đoković", "K. Strauß")],
+                         ["Blocki", "Kolodziej", "Ovrelid", "Dokovic", "Strauss"])
+        self.assertTrue(same_person("Zbigniew Blocki", "Zbigniew Błocki"))
+        self.assertTrue(same_person("N. Øvrelid", "Nils Ovrelid"))
+        self.assertEqual(author_key("Sławomir Kołodziej"), ("kolodziej", "s"))
 
     def test_tfidf_ranks_shared_vocabulary(self):
         profile, close, far = tfidf_vectors([

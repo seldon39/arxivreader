@@ -33,8 +33,14 @@ using use used via well one two first second let thus hence give given main know
 
 # ---------- Texte ----------
 
+# lettres sans décomposition Unicode : NFKD puis ASCII les supprimerait (« Błocki » → « Bocki »)
+PLAIN_LETTERS = str.maketrans({"ł": "l", "Ł": "L", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "ħ": "h",
+                               "Ħ": "H", "ı": "i", "ß": "ss", "ẞ": "SS", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE",
+                               "þ": "th", "Þ": "Th"})
+
+
 def _ascii(text):
-    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return unicodedata.normalize("NFKD", text.translate(PLAIN_LETTERS)).encode("ascii", "ignore").decode()
 
 
 def _stem(word):
