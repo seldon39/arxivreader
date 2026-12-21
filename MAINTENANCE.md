@@ -163,7 +163,8 @@ Open.
 
 Built by GitHub Actions (`.github/workflows/windows.yml`, machine `windows-latest`) **on every push to
 `main`**: installation of `requirements.lock` and of `windows/build-requirements.txt` (PyInstaller, `tzdata` for
-time zones, pinned versions), **all the tests** (the Mac-specific ones are skipped), server
+time zones, the packages only Windows needs, such as `pywin32` for `mcp`, which a lock made on a Mac does not have;
+pinned versions), **all the tests** (the Mac-specific ones are skipped), server
 `server\arXivReader-server.exe` (PyInstaller `--onedir`), window `arXivReader.exe` (`dotnet build`, WebView2 SDK at a
 pinned version), zip, then `windows/smoke.ps1`: server on an empty library, type of the JavaScript modules, import
 of 1603.04246, screenshots by Edge with no window, then the app window on two tabs (title checked),

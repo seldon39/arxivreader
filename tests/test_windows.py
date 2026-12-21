@@ -1,8 +1,10 @@
 """Version Windows : programmes lancés sans fenêtre de console (sauf l'invite de commandes de connexion)."""
 
 import ctypes
+import importlib.metadata
 import importlib.util
 import pathlib
+import re
 import subprocess
 import unittest
 from unittest import mock
@@ -31,6 +33,26 @@ class SmokeTest(unittest.TestCase):
         self.assertLess(script.index("if ($env:CI) {"), script.index(marker))  # jamais écrit chez un utilisateur
         self.assertLess(script.index("Set-Content $marker"), script.index('"arXivReader-setup.exe") -ArgumentList'))
         self.assertLess(script.index('"$installed\\unins000.exe"'), script.index("-not (Test-Path $marker)"))
+
+
+class Pins(unittest.TestCase):
+    def test_windows_only_dependencies_are_pinned(self):
+        """requirements.lock est fait sur un Mac : ce que les paquets demandent sous Windows seulement doit être figé à part."""
+        root = LAUNCHER.parent.parent
+        lines = [line for path in (root / "requirements.lock", LAUNCHER.parent / "build-requirements.txt")
+                 for line in path.read_text(encoding="utf-8").splitlines() if "==" in line]
+        name = lambda text: re.split(r"[^A-Za-z0-9._-]", text)[0].lower().replace("_", "-")  # noqa: E731
+        pinned = {name(line) for line in lines}
+        on_windows = re.compile(r"""(sys_platform|platform_system)\s*==\s*["'](win32|Windows)["']|os_name\s*==\s*["']nt["']""")
+        missing = set()
+        for package in pinned:
+            try:
+                needed = importlib.metadata.requires(package) or []
+            except importlib.metadata.PackageNotFoundError:  # outil de construction absent hors de Windows
+                continue
+            missing |= {name(need) for need in needed
+                        if "extra ==" not in need and on_windows.search(need.partition(";")[2]) and name(need) not in pinned}
+        self.assertEqual(missing, set())
 
 
 class SingleInstance(unittest.TestCase):
