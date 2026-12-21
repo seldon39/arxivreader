@@ -439,7 +439,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   Paragraph label alone in its own node shape (TikZ node of fixed width): centred in the shape, font reduced only if it
   does not fit (`layoutFigure`, `own`; 2611.12107 fig. 9); never when another paragraph label shares the shape. "Its
   own" means about the text's width, and about its height or holding it at mid-height (not a large frame with a legend
-  or a caption in it); the margin kept on the right is the left one only if the right gap is comparable. Size of figures (drawings, images) relative to the text
+  or a caption in it: these stay where TeX put them, a caption in the middle of its frame keeps centred lines); the margin
+  kept on the right is the left one only if the right gap is comparable. Size of figures (drawings, images) relative to the text
   (`figures.sizeToText`: LaTeXML width at 100 dpi converted to em based on the document's font size, 10pt by default);
   an image taller than the window is capped at 75vh of height (width reduced, never under 20em; full size on click:
   1706.03762 fig. 1, 2611.08412 fig. B1).

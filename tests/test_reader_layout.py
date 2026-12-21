@@ -178,6 +178,19 @@ function page() {  // une ouverture de l'article, dont une image échoue
     def test_one_reload_per_paper(self):
         self.assertEqual(self.reloads(), 1)
 
+    def test_missing_figure_keeps_its_row(self):
+        """Sous-figures côte à côte : une image non produite compte comme une image, la rangée reste groupée."""
+        packed = node("""
+let packed;
+const cell = (holds) => ({ classList: { contains: () => true }, querySelector: (selector) => selector.split(", ").includes(holds) });
+const flex = { children: [cell("img"), cell(".arx-figure-missing")], classList: { toggle: (_, on) => { packed = on; } } };
+(function () {
+%s
+}).call({ content: { querySelectorAll: () => [flex] } });
+console.log(JSON.stringify(packed));
+""" % jsfunction.lines_of("reader.js", '    for (const flex of this.content.querySelectorAll(".ltx_flex_figure")) {', "    }"))
+        self.assertTrue(packed)
+
 
 def node(code):
     done = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True, encoding="utf-8")
@@ -263,8 +276,9 @@ console.log(JSON.stringify(copy));
 class ParagraphLabels(unittest.TestCase):
     """Paragraphe d'un dessin (\\parbox, nœud « text width ») : centré seulement dans la forme de son nœud."""
 
-    def layout(self, shape, box, height=None, scale=1):
-        """(gauche, haut, largeur permise) de l'étiquette posée dans la boîte (x, y, l, h) d'une forme (l, h)."""
+    def layout(self, shape, box, height=None, scale=1, centring=False):
+        """(gauche, haut, largeur permise) de l'étiquette posée dans la boîte (x, y, l, h) d'une forme (l, h) ; dessin
+        centré (`centring`) : (lignes centrées,)."""
         x, y, w, h = box
         return node("""
 const PADDING = 14;
@@ -275,12 +289,14 @@ const shapesOf = () => [{ left: 0, top: 0, right: %s, bottom: %s }];
 const inner = { style: {} };
 const label = { geometry: { x: %s, y: %s, w: %s, h: %s }, matrix: { a: 1, b: 0, transformPoint: (p) => p }, basePx: 16,
   paragraph: true, style: {}, offsetWidth: %s, offsetHeight: %s, querySelectorAll: () => [inner], querySelector: () => null,
-  classList: { toggle() {} } };
-const svg = { viewBox: { baseVal: { x: 0, y: 0, width: 800, height: 400 } }, classList: { contains: () => false },
+  classList: { toggle(_, on) { this.centred = on; } } };
+const svg = { viewBox: { baseVal: { x: 0, y: 0, width: 800, height: 400 } }, classList: { contains: () => %s },
   getBoundingClientRect: () => ({ width: 800, height: 400 }) };
 layoutFigure({ querySelector: () => svg, querySelectorAll: () => [label], style: { setProperty() {} } });
-console.log(JSON.stringify([label.style.left || null, label.style.top || null, inner.style.maxWidth || null]));
-""" % (scale, shape[0], shape[1], jsfunction.source_of("figures.js", "layoutFigure"), x, y, w, h, w, height or h))
+console.log(JSON.stringify(%s));
+""" % (scale, shape[0], shape[1], jsfunction.source_of("figures.js", "layoutFigure"), x, y, w, h, w, height or h,
+       json.dumps(centring), "[label.classList.centred]" if centring
+       else "[label.style.left || null, label.style.top || null, inner.style.maxWidth || null]"))
 
     def test_legend_in_the_right_half_of_a_large_frame_stays_there(self):
         # avant : large de 40 px, au milieu du cadre
@@ -290,6 +306,12 @@ console.log(JSON.stringify([label.style.left || null, label.style.top || null, i
 
     def test_caption_at_the_top_of_a_square_frame_stays_at_the_top(self):
         self.assertEqual(self.layout((400, 400), (90, 10, 220, 40))[:2], ["90px", "10px"])
+        # cadre large et bas : la marge de côté ne compte pas en hauteur
+        self.assertEqual(self.layout((308, 113), (55, 5, 197, 22))[:2], ["55px", "5px"])
+        # ses lignes restent centrées dans un dessin centré ; pas celles d'une légende dans un coin
+        self.assertEqual(self.layout((308, 113), (55, 5, 197, 22), centring=True), [True])
+        self.assertEqual(self.layout((400, 400), (110, 10, 180, 40), centring=True), [True])
+        self.assertEqual(self.layout((780, 260), (468, 20, 200, 40), centring=True), [False])
 
     def test_alone_in_its_node_is_centred(self):
         # 2611.12107 fig. 9 : texte plus haut que LaTeXML ne le compte, centré dans son nœud
@@ -329,6 +351,10 @@ console.log(JSON.stringify(text(entry.children)));
                          "S. Kobayashi, Foundations, vol. II, Interscience, 1969.")
         self.assertEqual(self.entry("book", author="R. Wells", title="Analysis", edition="Third edition", series="GTM", volume="65",
                                     publisher="Springer"), "R. Wells, Analysis, GTM, vol. 65, Third edition, Springer.")
+
+    def test_website_has_no_type(self):
+        # « (Website) » : ajouté par LaTeXML à une entrée @online, absent du .bib
+        self.assertEqual(self.entry("website", author="A. Web", title="Notes", type="(Website)", year=" (2020)"), "A. Web, Notes, 2020.")
 
     def test_thesis_type_and_report_number(self):
         self.assertEqual(self.entry("thesis", author="J. Doe", title="On kernels", type="Ph.D. Thesis", publisher="ENS", year=" (2001)"),

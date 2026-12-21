@@ -85,17 +85,19 @@ function layoutFigure(card) {
       for (const paragraph of label.querySelectorAll(".ltx_minipage, .ltx_parbox")) paragraph.style.maxWidth = `${room}px`;
       // forme propre au nœud (pas un grand cadre autour de plusieurs nœuds) : texte centré dedans, comme TikZ ;
       // police réduite seulement s'il n'y tient pas (LaTeXML compte mal la hauteur des paragraphes). Le nœud a à peu
-      // près la largeur du texte (sa marge ne compte qu'à hauteur d'un quart de celle-ci) et sa hauteur, ou bien TeX
-      // l'y a déjà posé à mi-hauteur (« minimum height »)
+      // près la largeur du texte (sa marge ne compte qu'à hauteur d'un quart de celle-ci) et sa hauteur (marge d'une
+      // ligne au plus), ou bien TeX l'y a déjà posé à mi-hauteur (« minimum height »)
       const pad = Math.min(margin, boxWidth / 4);
-      own = shape.right - shape.left < boxWidth * 1.5 + 2 * pad
-        && (shape.bottom - shape.top < 2 * Math.max(boxHeight, label.offsetHeight) + 2 * pad
-          || Math.abs((boxTop - shape.top) - (shape.bottom - boxTop - boxHeight)) < boxHeight / 2)
-        // une autre étiquette-paragraphe dans la même forme : pas centrées (elles se superposeraient)
-        && ![...labels].some((other) => other !== label && other.paragraph && shape.left <= boxes.get(other).boxLeft + 1
+      const snug = shape.right - shape.left < boxWidth * 1.5 + 2 * pad;
+      // une autre étiquette-paragraphe dans la même forme : pas centrées (elles se superposeraient)
+      const alone = ![...labels].some((other) => other !== label && other.paragraph && shape.left <= boxes.get(other).boxLeft + 1
           && boxes.get(other).boxLeft < shape.right && shape.top <= boxes.get(other).boxTop + 1 && boxes.get(other).boxTop < shape.bottom);
-      // dessin centré (\centering de la figure, repris par les nœuds de largeur fixée) : lignes centrées, sauf listes
-      label.classList.toggle("centered-text", own && svg.classList.contains("ltx_centering") && !label.querySelector(".ltx_itemize, .ltx_enumerate, .ltx_description"));
+      own = alone && snug && (shape.bottom - shape.top < 2 * Math.max(boxHeight, label.offsetHeight) + 2 * Math.min(pad, fontSize)
+        || Math.abs((boxTop - shape.top) - (shape.bottom - boxTop - boxHeight)) < boxHeight / 2);
+      // dessin centré (\centering de la figure, repris par les nœuds de largeur fixée) : lignes centrées, sauf listes ;
+      // aussi le titre au milieu d'un grand cadre, laissé à sa hauteur
+      const middle = Math.abs((boxLeft - shape.left) - (shape.right - boxLeft - boxWidth)) < boxWidth / 10;
+      label.classList.toggle("centered-text", alone && (snug || middle) && svg.classList.contains("ltx_centering") && !label.querySelector(".ltx_itemize, .ltx_enumerate, .ltx_description"));
       const bottom = own ? shape.bottom - 3 : shape.bottom - Math.min(margin, 6);
       const start = own ? () => shape.top + 3 : () => boxTop;
       const floor = fontSize * 0.75;

@@ -928,7 +928,7 @@ class Reader {
     for (const flex of this.content.querySelectorAll(".ltx_flex_figure")) {
       const cells = [...flex.children].filter((cell) => cell.classList.contains("ltx_flex_cell"));
       flex.classList.toggle("flex-packed", cells.length > 1 && cells.every((cell) => cell.classList.contains("ltx_flex_size_1")
-        && cell.querySelector("img, svg, table, .ltx_framed, .ltx_inline-block")));
+        && cell.querySelector("img, .arx-figure-missing, svg, table, .ltx_framed, .ltx_inline-block")));
     }
 
     if (!this.content.querySelector("[lang]")) this.content.lang = "en"; // césure à l'anglaise

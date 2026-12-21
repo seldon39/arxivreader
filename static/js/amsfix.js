@@ -180,8 +180,8 @@ export function amsBibliography(content) {
       if (series) add(volume ? `${clean(series.textContent)}, vol. ${clean(volume.textContent)}` : series.textContent);
       else if (volume) add(`vol. ${clean(volume.textContent)}`);
       add(part("edition")?.textContent);
-      // genre d'une thèse ou d'un rapport ; le numéro d'un rapport à sa suite
-      const type = clean(part("type")?.textContent || "");
+      // genre d'une thèse ou d'un rapport (pas le « (Website) » que LaTeXML met d'office) ; numéro d'un rapport à sa suite
+      const type = clean(part("type")?.textContent || "").replace(/^\(Website\)$/, "");
       if (item.classList.contains("ltx_bib_report") && number) add(`${type || "no."} ${clean(number.textContent)}`);
       else add(type);
       ["publisher", "place", "address", "school", "institution", "note"].forEach((name) => add(part(name)?.textContent));
