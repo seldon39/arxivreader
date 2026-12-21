@@ -42,9 +42,12 @@ function systemLanguage() {
   return /^fr/i.test(first) ? "fr" : "en";
 }
 
+let loaded = false; // réglages déjà reçus du serveur
+
 export async function loadSettings() {
   try {
     const saved = await api.settings();
+    loaded = true;
     Object.assign(settings, saved);
     // installation neuve (aucune langue choisie) : celle du système, gardée pour le serveur (IA, export des notes)
     if (!saved.language) {
@@ -53,7 +56,9 @@ export async function loadSettings() {
     }
   } catch (error) {
     // le serveur répondra aux prochains enregistrements ; on garde les valeurs par défaut
-    if (error.status === 403) settings.language = systemLanguage(); // session expirée : dit dans la langue du système
+    // session expirée à l'ouverture : dit dans la langue du système (page déjà ouverte : sa langue reste, sinon elle
+    // serait redessinée au retour sur l'onglet et l'article affiché perdu)
+    if (error.status === 403 && !loaded) settings.language = systemLanguage();
   }
   applySettings();
 }

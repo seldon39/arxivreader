@@ -129,6 +129,39 @@ class ExpiredSession(unittest.TestCase):
         i18n = (pathlib.Path(__file__).resolve().parent.parent / "static/js/i18n.js").read_text(encoding="utf-8")
         self.assertEqual(i18n.count('"error.sessionExpired":'), 2)
 
+    def node(self, code):
+        # par l'entrée : Windows limite la longueur d'une ligne de commande
+        done = subprocess.run(["node", "--input-type=module", "-"], input=code, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_every_request_says_it(self):
+        """Question à l'assistant, thèmes et envoi d'un PDF : leurs requêtes ne passent pas par `request`."""
+        text = (pathlib.Path(__file__).resolve().parent.parent / "static/js/api.js").read_text(encoding="utf-8")
+        code = text.replace('import { t } from "./i18n.js";', "const t = (key) => key;")
+        self.assertNotEqual(code, text)
+        messages = self.node(code + """
+globalThis.fetch = async () => new Response("Forbidden token", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+const messages = [];
+for (const ask of [() => api.papers(), () => api.uploadPdf({ name: "a.pdf" }), () => api.relatedThemes("1", "m", "fr"),
+                   () => streamAI("p", {}, () => {})]) await ask().catch((error) => messages.push(error.message));
+console.log(JSON.stringify(messages));""")
+        self.assertEqual(messages, ["error.sessionExpired"] * 4)
+
+    def test_open_page_keeps_its_language(self):
+        """Session expirée : langue du système à l'ouverture, mais une page ouverte garde celle choisie (sinon elle est
+        redessinée au retour sur l'onglet, et l'article affiché est perdu)."""
+        code = jsfunction.source_of("settings.js", "loadSettings").replace("export ", "")
+        seen = self.node("""
+let loaded = false, answer;
+const settings = { language: "fr" }, systemLanguage = () => "en", applySettings = () => {};
+const api = { settings: async () => { if (answer) return answer; throw Object.assign(new Error(), { status: 403 }); } };
+""" + code + """
+const seen = [];
+for (answer of [null, { language: "fr" }, null]) { await loadSettings(); seen.push(settings.language); }
+console.log(JSON.stringify(seen));""")
+        self.assertEqual(seen, ["en", "fr", "fr"])
+
 
 class Keychain(unittest.TestCase):
     def setUp(self):
