@@ -19,7 +19,7 @@ from . import ai, db
 
 MAX_THEMES = 6
 TIMEOUT = 600   # secondes : au-delà, la demande est abandonnée (assistant bloqué)
-WATCH = 1       # secondes entre deux regards sur la page (a-t-elle renoncé ?)
+WATCH = 1       # secondes entre deux regards sur le délai (TIMEOUT)
 NAME_MAX = 80
 SCHEMA = """CREATE TABLE IF NOT EXISTS related_themes (
     arxiv_id TEXT PRIMARY KEY,
