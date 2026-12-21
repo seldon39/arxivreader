@@ -1927,7 +1927,9 @@ class LiveAnswer {
       this.tail.before(block);
       added.push(block);
     }
-    this.tail.innerHTML = final ? "" : this.html(blocks[complete] || "");
+    // bloc suivant le dernier rendu : le texte peut raccourcir (bloc ```annotations``` masqué dès sa première ligne, le
+    // paragraphe d'avant redevient le dernier) et ne doit pas être redessiné une seconde fois, brut, dessous
+    this.tail.innerHTML = final ? "" : this.html(blocks[this.done] || "");
     if (added.length) { for (const block of added) addCopyButtons(block); typesetTex(added); }
   }
 

@@ -25,6 +25,28 @@ class Proposals(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "Node absent")
+class LiveAnswerTail(unittest.TestCase):
+    """Rendu progressif : un paragraphe déjà mis en forme n'est pas redessiné dans la queue quand le bloc
+    ```annotations``` qui le suit commence (le texte visible raccourcit d'un bloc)."""
+
+    def test_paragraph_not_repeated_when_annotations_start(self):
+        script = "\n".join([
+            "const h = (tag, attrs) => ({ tag, attrs, innerHTML: '', before(node) { shown.push(node.innerHTML); } });",
+            "const shown = [], markdownToHtml = (text) => text, addCopyButtons = () => {}, typesetTex = () => {};",
+            "const CONTINUED = /^[ \\t]{2,}\\S/;",
+            jsfunction.source_of("ai.js", "parseProposals"), jsfunction.source_of("ai.js", "splitBlocks"),
+            jsfunction.lines_of("ai.js", "class LiveAnswer", "}"),
+            "const live = new LiveAnswer({ append() {} }, null);",
+            "const steps = ['Intro $x$.\\n\\n```annot', 'Intro $x$.\\n\\n```annotations\\n[{\\\"quote\\\": \\\"a\\\"']",
+            "const tails = steps.map((text) => { live.update(text, false); return live.tail.innerHTML; });",
+            "console.log(JSON.stringify({ shown, tails }));"])
+        done = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+        result = json.loads(done.stdout)
+        self.assertEqual(result["shown"], ["Intro $x$."])  # mis en forme une fois
+        self.assertEqual(result["tails"], ["```annot", ""])  # puis plus rien dessous (avant : « Intro $x$. » brut)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node absent")
 class BookPolling(unittest.TestCase):
     """pollJobs et reloadExchanges de ai.js, avec de faux objets aussi stricts que les vrais pour ce qu'ils touchent."""
 
