@@ -1217,7 +1217,8 @@ Snapshots (`ARXIVREADER_SNAPSHOT`) before and after the update help with compari
   It also drops what belongs to the interface (ids `view`, `toast`, `settings-dialog`, `settings-button`, `setting-*`;
   classes `cross-open`, `cross-badge`, `ai-ref`, `resize-shield`; hrefs beginning with `#/`): an article must never
   address the application's own elements or routes. `toast()` and `openSettingsDialog()` look their element up as `body > #id`,
-  for an article stored before this rule. In CSS, `.paper-content` is a stacking context of its own and the contents
+  for an article stored before this rule. In CSS, `.paper-content` is a stacking context of its own (not `.tex-statements`, the off-screen statements of a paper read in
+  its PDF: `position: relative` would put them in the page) and the contents
   and side panes have `z-index: 1`, so that nothing placed or stacked by an article reaches the interface; without
   `contain: paint`, which would clip the marks of the margin.
 - **Error codes of an AI provider** (`ProviderError.code`, kept by `AIError` and by the cross-review of `ai.py`): `login`,

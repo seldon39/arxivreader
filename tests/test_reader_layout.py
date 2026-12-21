@@ -67,10 +67,16 @@ class ArticleUnderInterface(unittest.TestCase):
     """Un article (classes de l'application, position absolue et z-index d'une page fabriquée) ne couvre pas l'interface."""
 
     def test_article_has_its_own_stacking_context_below_the_panes(self):
-        article = declarations(APP_CSS, ".paper-content")
+        article = declarations(APP_CSS, ".paper-content:not(.tex-statements)")
         self.assertEqual((article.get("position"), article.get("isolation")), ("relative", "isolate"))
         # le sommaire précède l'article dans la page : sans z-index, celui-ci passerait dessus
         self.assertEqual(declarations(APP_CSS, ".toc").get("z-index"), "1")
+
+    def test_statements_of_a_pdf_paper_stay_out_of_the_page(self):
+        # énoncés de la source TeX (class="paper-content tex-statements") : hors du flux, sinon la page s'allonge
+        self.assertEqual(declarations(APP_CSS, ".tex-statements").get("position"), "fixed")
+        for css in (APP_CSS, LATEXML_CSS):
+            self.assertNotIn("position", declarations(css, ".paper-content"))
 
 
 class LatexmlBoxes(unittest.TestCase):

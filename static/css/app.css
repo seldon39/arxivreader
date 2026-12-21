@@ -336,8 +336,8 @@ a.button.primary { text-decoration: none; }
   font-family: var(--paper-font); font-size: var(--font-size); line-height: 1.5;
 }
 /* l'article reste sous l'interface : ses éléments placés ou empilés (classes de l'application, z-index d'une page
-   fabriquée) ne passent ni sur la barre, ni sur le sommaire, ni sur le volet */
-.paper-content { position: relative; isolation: isolate; }
+   fabriquée) ne passent ni sur la barre, ni sur le sommaire, ni sur le volet ; .tex-statements reste hors de l'écran */
+.paper-content:not(.tex-statements) { position: relative; isolation: isolate; }
 /* Sections loin de l'écran : pas dessinées (lazypaint.js). Une section masquée ne dessine rien hors de son cadre :
    chaque section s'étend sur la marge de l'article, où sont repères, flèches des preuves et notes (même largeur à
    chaque niveau, sections d'un chapitre comprises). Une section masquée ne laisse sortir aucune marge intérieure :
