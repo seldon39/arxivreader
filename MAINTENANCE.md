@@ -228,7 +228,8 @@ weekly job (`./arxivreader check --weekly`, launchd
 `org.arxivreader.check`, Monday 10:00) does this with the Python of the installed app and notifies in case of a
 problem; log `~/Library/Logs/arXivReader-check.log`, result `check.json` in the library. No network (every network
 check failing with `NETWORK_ERRORS`, none reached; `LOCAL` checks do not count): `offline`, retried `RETRIES` times
-every `RETRY_WAIT` s by the weekly job, then status `offline` and no "service" notification. The report as text
+every `RETRY_WAIT` s by the weekly job, then status `offline` and no "service" notification. A connection cut or timed
+out once reached (`httpx.TransportError`): one second try after `CUT_WAIT` s. The report as text
 (`check.text`, also printed) is served by `/api/check` and shown by the page `#/check` (`check.js`, "Copy the
 report"), opened by a click on the notification (`route="#/check"`), Help > "Last Service Check" (`help.check`) or
 the link in Settings > About (`updatesSection`); the system notification says what moved (`system_change`).
@@ -237,7 +238,7 @@ when chosen); a check may return `(detail, assistant)` or raise `Skip(message, a
 `{"id", "name", "version", "followed"}` (`cli_version`: `--version` of the CLI; Gemini: the list of models). Versions
 are compared with `assistantsBaseline` (moved like the system marker; an assistant not seen keeps its entry);
 `assistant_change` lists the changes in `assistantChanges`, notified ("Un assistant IA a changé", with
-`ASSISTANT_POINTS`) unless the CLI is the one bundled with the SDK (`followed: false`, it changes with arXivReader) or
+`ASSISTANT_POINTS`, also listed in the report) unless the CLI is the one bundled with the SDK (`followed: false`, it changes with arXivReader) or
 Gemini models were only added.
 
 | Service | Used by | What usually breaks | Existing fallback |

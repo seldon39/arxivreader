@@ -48,6 +48,7 @@ NETWORK_ERRORS = ("ConnectError", "ConnectTimeout")
 CLAUDE, CODEX, GEMINI, LOCAL_MODEL = "Assistant IA : Claude", "Assistant IA : Codex", "Assistant IA : Gemini", "Assistant IA : modèle local"
 LOCAL = {CLAUDE, CODEX, LOCAL_MODEL}  # vérifiés sans réseau (modèle local : sur cet ordinateur)
 RETRIES, RETRY_WAIT = 3, 120
+CUT_WAIT = 5  # connexion coupée ou réponse trop lente d'un service : un second essai après ce temps (s)
 MARKS = {"ok": "✓", "skipped": "–", "changed": "✗", "failed": "✗", "offline": "·"}
 
 
@@ -351,7 +352,14 @@ def _services():
         started = time.time()
         seen = None  # assistant IA : sa version (comparée d'une fois à l'autre)
         try:
-            detail, status = check(), "ok"
+            try:
+                detail = check()
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                raise  # pas de réseau : voir offline
+            except httpx.TransportError:  # « Connection reset by peer »… : souvent passager
+                time.sleep(CUT_WAIT)
+                detail = check()
+            status = "ok"
             if isinstance(detail, tuple):
                 detail, seen = detail
         except Skip as error:
@@ -433,9 +441,9 @@ def text(report):
     if report.get("systemChanged"):
         lines += [f"  {system_change(report)}", "À revoir : " + ", ".join(WEBKIT_POINTS) + "."]
     changes = [c for c in report.get("assistantChanges") or [] if isinstance(c, dict)]
-    if changes:
+    if changes:  # tous dits ; à revoir : ceux qui demandent quelque chose (comme la notification)
         lines.append("  Assistants IA changés depuis la dernière vérification : " + " ; ".join(str(c.get("text")) for c in changes))
-        points = assistant_points(changes)
+        points = assistant_points([c for c in changes if c.get("notify")])
         if points:
             lines.append(f"À revoir : {points}.")
     return "\n".join(lines)

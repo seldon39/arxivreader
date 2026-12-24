@@ -169,6 +169,24 @@ class Check(unittest.TestCase):
             with mock.patch.object(check.providers, "gemini_models", return_value=[]), self.assertRaises(check.Changed):
                 check.gemini_assistant()
 
+    def test_cut_connection_is_tried_again(self):
+        """« Connection reset by peer » : second essai ; coupée deux fois : en panne. Pas de réseau : pas ici."""
+        import httpx
+        def cut(times, error=httpx.ReadError):
+            calls = []
+            def service():
+                calls.append(1)
+                if len(calls) <= times:
+                    raise error("[Errno 54] Connection reset by peer")
+                return "ok"
+            return service, calls
+        for times, error, tries, status in ((1, httpx.ReadError, 2, "ok"), (2, httpx.ReadError, 2, "failed"),
+                                            (1, httpx.ConnectError, 1, "failed")):
+            service, calls = cut(times, error)
+            with mock.patch.object(check, "CHECKS", [("S2", service)]), mock.patch.object(check.time, "sleep"):
+                result = check._services()[0]
+            self.assertEqual((len(calls), result["status"]), (tries, status))
+
     def test_assistant_change_is_reported(self):
         """Nouvelle version de Codex, modèle Gemini retiré : notification ; CLI intégré au SDK, modèle seulement ajouté :
         dans le rapport, sans notification ; un assistant pas vu (pas de réseau) garde sa référence."""
@@ -190,6 +208,7 @@ class Check(unittest.TestCase):
         report = check.json.loads(self.report.read_text(encoding="utf-8"))
         self.assertIn("Gemini : modèles ajoutés : g-ultra", check.text(report))
         self.assertIn("Claude 2.1.321 → 2.1.400 (CLI intégré au SDK", check.text(report))
+        self.assertNotIn("À revoir", check.text(report))  # rien à faire : ni l'un ni l'autre
         code, display = self.run_with(with_versions("0.163.0", None, "2.1.400"), system)  # Gemini pas vu : gardé
         self.assertEqual(display.call_count, 1)
         self.assertEqual(display.call_args.args[1], "Un assistant IA a changé")
@@ -200,6 +219,7 @@ class Check(unittest.TestCase):
         self.assertEqual(display.call_count, 1)
         self.assertIn("Gemini : modèles retirés : g-pro", display.call_args.args[2])
         self.assertIn("thinkingLevel", display.call_args.args[2])
+        self.assertIn("À revoir : Gemini", check.text(check.json.loads(self.report.read_text(encoding="utf-8"))))
         # à la main : signalé dans le rapport, référence gardée ; la tâche hebdomadaire le notifie ensuite
         self.run_with(with_versions("0.164.0", ["g-flash", "g-ultra"], "2.1.400"), system, argv=())
         code, display = self.run_with(with_versions("0.164.0", ["g-flash", "g-ultra"], "2.1.400"), system)
